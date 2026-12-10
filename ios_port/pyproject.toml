@@ -12,5 +12,5 @@ description = "Unofficial iOS port based on Save Garage"
 sources = ["src/garagemobile"]
 
 [tool.briefcase.app.garagemobile.iOS]
-requires = ["toga-iOS", "cryptography>=41,<45"]
+requires = ["toga-iOS", "cryptography==47.0.0"]
 permission.local_network = "Connect to your own PlayStation on your local network."
