@@ -99,3 +99,43 @@ jobs:
           name: GarageMobile-experimental-unsigned
           path: ios_port/GarageMobile-experimental.ipa
           if-no-files-found: error
+      - name: Build and launch on iOS Simulator
+        working-directory: ios_port
+        timeout-minutes: 15
+        run: |
+          set -euo pipefail
+          mkdir -p simulator-report
+          PROJECT=$(find build/garagemobile/ios/xcode -maxdepth 1 -name '*.xcodeproj' -type d -print -quit)
+          SCHEME=$(xcodebuild -project "$PROJECT" -list -json | python -c 'import json,sys; s=json.load(sys.stdin)["project"]["schemes"]; print(next((x for x in s if x.lower().replace(" ","")=="garagemobile"),s[0]))')
+          UDID=$(xcrun simctl list devices available -j | python -c 'import json,sys; d=json.load(sys.stdin)["devices"]; print(next(x["udid"] for k in sorted(d,reverse=True) if "iOS" in k for x in d[k] if x["name"].startswith("iPhone") and x["isAvailable"]))')
+          xcodebuild -project "$PROJECT" -scheme "$SCHEME" -configuration Debug -sdk iphonesimulator -destination "id=$UDID" -derivedDataPath "$PWD/simulator-derived" CODE_SIGNING_ALLOWED=NO build > simulator-report/build.log 2>&1
+          APP=$(find simulator-derived/Build/Products/Debug-iphonesimulator -maxdepth 1 -name '*.app' -type d -print -quit)
+          test -n "$APP"
+          python - "$APP/Info.plist" <<'PY'
+          import plistlib,sys
+          from pathlib import Path
+          p=Path(sys.argv[1])
+          info=plistlib.loads(p.read_bytes())
+          ats=info.setdefault("NSAppTransportSecurity", {})
+          ats["NSAllowsLocalNetworking"]=True
+          ats.setdefault("NSExceptionDomains",{}).setdefault("127.0.0.1",{})["NSExceptionAllowsInsecureHTTPLoads"]=True
+          info["NSLocalNetworkUsageDescription"]="Connect to your own PlayStation on your local network."
+          p.write_bytes(plistlib.dumps(info))
+          PY
+          BUNDLE=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$APP/Info.plist")
+          xcrun simctl boot "$UDID" || true
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl install "$UDID" "$APP"
+          xcrun simctl launch "$UDID" "$BUNDLE" | tee simulator-report/launch.txt
+          for SEC in 5 30 65; do
+            sleep "$SEC"
+            xcrun simctl io "$UDID" screenshot "simulator-report/screen-after-${SEC}s.png"
+          done
+          xcrun simctl spawn "$UDID" log show --last 5m --style compact --predicate 'process == "Garage Mobile" OR process == "garagemobile" OR subsystem CONTAINS "WebKit"' > simulator-report/runtime.log || true
+          xcrun simctl terminate "$UDID" "$BUNDLE" || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: iOS-simulator-report
+          path: ios_port/simulator-report/
+          if-no-files-found: warn
