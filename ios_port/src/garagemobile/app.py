@@ -22,7 +22,8 @@ class GarageMobile(toga.App):
             s.bind(("127.0.0.1", 0))
             self.port = s.getsockname()[1]
         threading.Thread(target=self.engine, daemon=True).start()
-        self.add_background_task(self.wait_ready)
+        import asyncio
+        asyncio.get_event_loop().create_task(self.wait_ready())
 
     def engine(self):
         try:
@@ -30,12 +31,19 @@ class GarageMobile(toga.App):
             data = Path(self.paths.data)
             data.mkdir(parents=True, exist_ok=True)
             os.environ.update(SAVEGARAGE_HOST="127.0.0.1", SAVEGARAGE_PORT=str(self.port),
-                              SAVEGARAGE_TOKEN=self.token, SAVEGARAGE_NO_BROWSER="1")
+                              SAVEGARAGE_TOKEN=self.token, SAVEGARAGE_NO_BROWSER="1",
+                              SAVEGARAGE_DESKTOP="1", XDG_DATA_HOME=str(data),
+                              SAVEGARAGE_SHELL="ios/1.0")
             for p in (root/"engine", root/"engine"/"workers", root/"vendor"):
                 sys.path.insert(0, str(p))
             import app
-            app.DATA = data
-            app.main()
+            app.DATA.mkdir(parents=True, exist_ok=True)
+            app.load_signin()
+            app.keep_limits()
+            # The desktop updater and process lifecycle are not appropriate on iOS.
+            server = app.ThreadingHTTPServer((app.BIND, app.PORT), app.H)
+            app.SRV["s"] = server
+            server.serve_forever()
         except BaseException:
             self.error = traceback.format_exc()
 
@@ -51,7 +59,7 @@ class GarageMobile(toga.App):
                 with urllib.request.urlopen(req, timeout=0.2) as response:
                     if response.status == 200:
                         self.browser.url = f"http://127.0.0.1:{self.port}/?sg_token={self.token}"
-                        self.status.text = "Unofficial experimental port • PS5 transfer not verified"
+                        self.status.text = "Based on Save Garage by NotHGM (https://github.com/NotHGM/save-garage) • Unofficial experimental port"
                         return
             except Exception:
                 pass
