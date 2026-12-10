@@ -13,8 +13,12 @@ class GarageMobile(toga.App):
     def startup(self):
         self.main_window = toga.MainWindow(title=self.formal_name)
         self.browser = toga.WebView()
-        self.status = toga.Label("iOS diagnostic build 10: initializing")
+        self.status = toga.Label("iOS diagnostic build 13: initializing")
         self.browser.style.flex = 1
+        self.engine_module = None
+        self.loaded = False
+        self.test_button = toga.Button('Test direct engine', on_press=self.test_direct_engine)
+        self.retry_button = toga.Button('Retry original interface', on_press=self.retry_interface)
         self.error = None
         self.stage = "Preparing local engine"
         self.ready = False
@@ -26,13 +30,13 @@ class GarageMobile(toga.App):
 
     async def on_running(self, **kwargs):
         try:
-            self.status.text = "Build 10: starting Python engine"
+            self.status.text = "Build 13: starting Python engine"
             self.data = Path(self.paths.data)
             self.token = secrets.token_urlsafe(32)
             threading.Thread(target=self.engine, daemon=True).start()
             await self.wait_ready()
         except Exception:
-            self.status.text = "Build 10: initialization failed"
+            self.status.text = "Build 13: initialization failed"
             self.log.value = traceback.format_exc()
 
     def engine(self):
@@ -58,6 +62,7 @@ class GarageMobile(toga.App):
             app = importlib.util.module_from_spec(spec)
             sys.modules["app"] = app
             spec.loader.exec_module(app)
+            self.engine_module = app
             app.DATA.mkdir(parents=True, exist_ok=True)
             self.stage = "Loading configuration"
             app.load_signin()
@@ -81,7 +86,7 @@ class GarageMobile(toga.App):
                 self.status.text = "Engine startup failed"
                 self.log.value = self.error
                 return
-            self.status.text = "Build 10: " + self.stage + f" ({int(time.monotonic()-started)}s)"
+            self.status.text = "Build 13: " + self.stage + f" ({int(time.monotonic()-started)}s)"
             self.log.value = self.stage
             if time.monotonic()-started > 90:
                 self.status.text = "Engine startup timed out"
@@ -90,12 +95,36 @@ class GarageMobile(toga.App):
 
         # The server has already bound and activated its socket. Do not block
         # the UI on /api/state, which can invoke desktop-only operations.
-        self.status.text = "Build 10: opening original interface"
+        self.status.text = "Build 13: opening original interface"
         self.browser.on_webview_load = self.page_loaded
-        self.main_window.content = toga.Box(children=[self.status, self.browser], style=toga.style.Pack(direction="column", flex=1))
+        self.main_window.content = toga.Box(children=[self.status, self.browser, self.test_button, self.retry_button], style=toga.style.Pack(direction="column", flex=1))
+        self.retry_interface(None)
+        await asyncio.sleep(15)
+        if not self.loaded:
+            self.status.text = "Build 13: WebView has not reported loading. Test direct engine or retry."
+
+    def retry_interface(self, widget, **kwargs):
+        if not self.ready:
+            return
+        self.loaded = False
+        self.status.text = "Build 13: opening original interface"
         self.browser.url = f"http://127.0.0.1:{self.port}/?sg_token={self.token}"
 
+    def test_direct_engine(self, widget, **kwargs):
+        # Read a bundled UI resource directly through the imported engine.
+        try:
+            module = self.engine_module
+            if module is None:
+                raise RuntimeError("Engine has not loaded")
+            html = (module.UI / "index.html").read_text(encoding="utf-8")
+            if not html or "<html" not in html.lower():
+                raise ValueError("Original UI missing or invalid")
+            self.status.text = f"Direct engine test passed: {len(html)} characters; HTTP not used"
+        except Exception:
+            self.status.text = "Direct engine test failed: " + traceback.format_exc().splitlines()[-1]
+
     def page_loaded(self, widget, **kwargs):
+        self.loaded = True
         self.status.text = "Save Garage by NotHGM • Experimental iOS port"
 
 def main():
