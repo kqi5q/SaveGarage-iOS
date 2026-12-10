@@ -22,6 +22,44 @@ jobs:
           mkdir -p ios_port/src/garagemobile/upstream
           cp -R engine ui vendor assets ios_port/src/garagemobile/upstream/
           cp LICENSE NOTICE CREDITS.md ios_port/src/garagemobile/upstream/
+      - name: Validate Python syntax and original engine HTTP
+        working-directory: ios_port
+        run: |
+          python -m pip install 'cryptography>=41,<45' 'psutil>=7,<8'
+          python -m compileall -q src/garagemobile
+          python - <<'PY'
+          import os, sys, tempfile, threading, urllib.request, secrets
+          from pathlib import Path
+          root = Path("src/garagemobile/upstream").resolve()
+          assert (root / "engine/app.py").is_file()
+          assert (root / "ui").is_dir()
+          with tempfile.TemporaryDirectory() as tmp:
+              token = secrets.token_urlsafe(32)
+              os.environ.update(SAVEGARAGE_HOST="127.0.0.1", SAVEGARAGE_PORT="0",
+                                SAVEGARAGE_TOKEN=token, SAVEGARAGE_NO_BROWSER="1",
+                                SAVEGARAGE_DESKTOP="1", SAVEGARAGE_SHELL="ios/1.0",
+                                XDG_DATA_HOME=tmp, HOME=tmp)
+              sys.path[:0] = [str(root / p) for p in ("engine", "engine/workers", "vendor")]
+              import app
+              app.DATA.mkdir(parents=True, exist_ok=True)
+              app.load_signin()
+              app.keep_limits()
+              with app.ThreadingHTTPServer(("127.0.0.1", 0), app.H) as server:
+                  app.SRV["s"] = server
+                  thread = threading.Thread(target=server.serve_forever, daemon=True)
+                  thread.start()
+                  try:
+                      port = server.server_address[1]
+                      base = f"http://127.0.0.1:{port}"
+                      request = urllib.request.Request(base + "/", headers={"X-SaveGarage-Token": token})
+                      with urllib.request.urlopen(request, timeout=15) as response:
+                          assert response.status == 200
+                          assert response.read(), "Empty original interface"
+                      print("Original engine HTTP page passed")
+                  finally:
+                      server.shutdown()
+                      thread.join(timeout=5)
+          PY
       - name: Generate Xcode project
         working-directory: ios_port
         run: briefcase create iOS --no-input
