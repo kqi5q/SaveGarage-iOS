@@ -129,7 +129,8 @@ jobs:
           xcrun simctl bootstatus "$UDID" -b
           xcrun simctl install "$UDID" "$APP"
           xcrun simctl launch "$UDID" "$BUNDLE" | tee simulator-report/launch.txt
-          for SEC in 5 20 30; do
+          # Allow the cold simulator to finish loading the bundled JS and CSS.
+          for SEC in 10 40 110; do
             sleep "$SEC"
             xcrun simctl io "$UDID" screenshot "simulator-report/screen-delay-${SEC}s.png"
           done
@@ -145,6 +146,10 @@ jobs:
                   log.write("\nSimulator log collection exceeded 90 seconds.\n")
           PY
           xcrun simctl terminate "$UDID" "$BUNDLE" || true
+          if ! grep -Fq "SAVEGARAGE_UI_READY" simulator-report/runtime.log; then
+            echo "::error::Original Save Garage controls were not confirmed in WebKit"
+            exit 1
+          fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:

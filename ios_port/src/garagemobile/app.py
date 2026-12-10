@@ -69,7 +69,19 @@ class GarageMobile(toga.App):
             app.keep_limits()
             # The desktop updater and process lifecycle are not appropriate on iOS.
             self.stage = "Starting HTTP server"
-            server = app.ThreadingHTTPServer((app.BIND, app.PORT), app.H)
+            # Reuse loopback connections for the UI's bundled static resources.
+            # API operations and uploads keep their original close-after-response
+            # semantics (including errors that may leave a request body unread).
+            class MobileHandler(app.H):
+                protocol_version = "HTTP/1.1"
+                timeout = 10
+
+                def end_headers(self):
+                    if self.command != "GET" or self.path.startswith("/api/"):
+                        self.send_header("Connection", "close")
+                    super().end_headers()
+
+            server = app.ThreadingHTTPServer((app.BIND, app.PORT), MobileHandler)
             app.SRV["s"] = server
             self.stage = "HTTP server listening"
             self.ready = True
@@ -92,7 +104,6 @@ class GarageMobile(toga.App):
                 return
             await asyncio.sleep(0.5)
 
-        self.browser.on_webview_load = self.page_loaded
         self.layout = toga.Box(
             children=[self.status, self.browser, self.retry_button],
             style=toga.style.Pack(direction="column", flex=1),
@@ -136,10 +147,14 @@ class GarageMobile(toga.App):
         try:
             await self._set_initial_cookie(origin)
             self.browser.url = origin
-            for _ in range(45):
-                if self.loaded:
+            for _ in range(60):
+                await asyncio.sleep(2)
+                if await self.interface_visible():
+                    self.loaded = True
+                    self.layout.remove(self.status)
+                    self.layout.remove(self.retry_button)
+                    print("SAVEGARAGE_UI_READY", flush=True)
                     return
-                await asyncio.sleep(1)
             if not self.loaded:
                 self.status.text = "Interface didn’t finish loading."
                 print("SAVEGARAGE_UI_ERROR: load deadline exceeded", flush=True)
@@ -149,24 +164,19 @@ class GarageMobile(toga.App):
         finally:
             self.retry_button.enabled = not self.loaded
 
-    async def page_loaded(self, widget, **kwargs):
-        # Do not count an error page or the empty shell as a rendered app.
-        for _ in range(12):
-            try:
-                ready = await self.browser.evaluate_javascript(
-                    "document.title === 'Save Garage' && "
-                    "!!document.querySelector('#main :is(button, a, input)')"
-                )
-            except Exception:
-                return
-            if ready:
-                if not self.loaded:
-                    self.loaded = True
-                    self.layout.remove(self.status)
-                    self.layout.remove(self.retry_button)
-                    print("SAVEGARAGE_UI_READY", flush=True)
-                return
-            await asyncio.sleep(1)
+    async def interface_visible(self):
+        # A finished WebKit navigation can still be an error page; look for a
+        # visible control rendered by the original application's JavaScript.
+        try:
+            return bool(await asyncio.wait_for(self.browser.evaluate_javascript(
+                """(() => {
+                    if (document.title !== 'Save Garage') return false;
+                    return Array.from(document.querySelectorAll('#main button, #main a, #main input'))
+                        .some(el => el.getClientRects().length && getComputedStyle(el).visibility === 'visible');
+                })()"""
+            ), timeout=3))
+        except (RuntimeError, TimeoutError):
+            return False
 
 def main():
     return GarageMobile()
