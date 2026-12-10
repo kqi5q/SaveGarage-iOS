@@ -29,11 +29,12 @@ jobs:
         working-directory: ios_port
         run: |
           set -euo pipefail
-          PROJECT=$(find build -name '*.xcodeproj' -type d -print -quit)
+          PROJECT=$(find build/garagemobile/ios/xcode -maxdepth 1 -name '*.xcodeproj' -type d -print -quit)
+          echo "Application project: $PROJECT"
           test -n "$PROJECT"
           SCHEME=$(xcodebuild -project "$PROJECT" -list -json | python -c 'import json,sys; p=json.load(sys.stdin)["project"]; s=p.get("schemes",[]); assert s, "No Xcode schemes found"; print(next((x for x in s if x.lower().replace(" ", "") == "garagemobile"), s[0]))')
           test -n "$SCHEME"
-          xcodebuild -project "$PROJECT" -scheme "$SCHEME" -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath "$PWD/derived" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
+          xcodebuild -project "$PROJECT" -scheme "$SCHEME" -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath "$PWD/derived" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=- EXPANDED_CODE_SIGN_IDENTITY=- build
           APP=$(find derived/Build/Products/Release-iphoneos -maxdepth 1 -name '*.app' -type d -print -quit)
           test -n "$APP"
           mkdir -p Payload
