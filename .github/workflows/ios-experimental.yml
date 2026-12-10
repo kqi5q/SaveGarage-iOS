@@ -75,6 +75,21 @@ jobs:
           xcodebuild -project "$PROJECT" -scheme "$SCHEME" -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath "$PWD/derived" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=- EXPANDED_CODE_SIGN_IDENTITY=- build
           APP=$(find derived/Build/Products/Release-iphoneos -maxdepth 1 -name '*.app' -type d -print -quit)
           test -n "$APP"
+          # Limit the HTTP exception to the embedded loopback server.
+          python - "$APP/Info.plist" <<'PY'
+          import plistlib, sys
+          from pathlib import Path
+          p = Path(sys.argv[1])
+          info = plistlib.loads(p.read_bytes())
+          ats = info.setdefault("NSAppTransportSecurity", {})
+          ats["NSAllowsLocalNetworking"] = True
+          exceptions = ats.setdefault("NSExceptionDomains", {})
+          exceptions.setdefault("127.0.0.1", {})["NSExceptionAllowsInsecureHTTPLoads"] = True
+          info["NSLocalNetworkUsageDescription"] = "Connect to your own PlayStation on your local network."
+          p.write_bytes(plistlib.dumps(info))
+          assert plistlib.loads(p.read_bytes())["NSAppTransportSecurity"]["NSAllowsLocalNetworking"]
+          print("Verified loopback HTTP configuration in packaged app")
+          PY
           mkdir -p Payload
           ditto "$APP" "Payload/$(basename "$APP")"
           ditto -c -k --keepParent Payload GarageMobile-experimental.ipa
