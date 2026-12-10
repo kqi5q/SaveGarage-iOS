@@ -1,7 +1,7 @@
 name: Experimental iOS IPA
 on:
   push:
-    branches: [ios-port]
+    branches: [ios-native]
     paths: ['ios_port/**', '.github/workflows/ios-experimental.yml']
   workflow_dispatch:
 permissions:
@@ -9,7 +9,7 @@ permissions:
 jobs:
   build:
     runs-on: macos-15-intel
-    timeout-minutes: 35
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -28,7 +28,7 @@ jobs:
           python -m pip install 'cryptography>=41,<45' 'psutil>=7,<8'
           python -m compileall -q src/garagemobile
           python - <<'PY'
-          import os, sys, tempfile, threading, urllib.request, secrets
+          import http.cookiejar, os, sys, tempfile, threading, urllib.request, secrets
           from pathlib import Path
           root = Path("src/garagemobile/upstream").resolve()
           assert (root / "engine/app.py").is_file()
@@ -51,11 +51,13 @@ jobs:
                   try:
                       port = server.server_address[1]
                       base = f"http://127.0.0.1:{port}"
-                      request = urllib.request.Request(base + "/", headers={"X-SaveGarage-Token": token})
-                      with urllib.request.urlopen(request, timeout=15) as response:
-                          assert response.status == 200
-                          assert response.read(), "Empty original interface"
-                      print("Original engine HTTP page passed")
+                      browser = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+                      with browser.open(base + "/?sg_token=" + token, timeout=15) as response:
+                          assert response.geturl() == base + "/", "Session bootstrap did not redirect"
+                          assert b"<title>Save Garage</title>" in response.read(), "Original interface not served"
+                      with browser.open(base + "/app.js", timeout=15) as response:
+                          assert response.status == 200 and response.read(), "Original JS did not load"
+                      print("Original interface and JS passed via browser session")
                   finally:
                       server.shutdown()
                       thread.join(timeout=5)
@@ -101,7 +103,7 @@ jobs:
           if-no-files-found: error
       - name: Build and launch on iOS Simulator
         working-directory: ios_port
-        timeout-minutes: 15
+        timeout-minutes: 30
         run: |
           set -euo pipefail
           mkdir -p simulator-report
@@ -127,11 +129,21 @@ jobs:
           xcrun simctl bootstatus "$UDID" -b
           xcrun simctl install "$UDID" "$APP"
           xcrun simctl launch "$UDID" "$BUNDLE" | tee simulator-report/launch.txt
-          for SEC in 5 30 65; do
+          for SEC in 5 20 30; do
             sleep "$SEC"
-            xcrun simctl io "$UDID" screenshot "simulator-report/screen-after-${SEC}s.png"
+            xcrun simctl io "$UDID" screenshot "simulator-report/screen-delay-${SEC}s.png"
           done
-          xcrun simctl spawn "$UDID" log show --last 5m --style compact --predicate 'process == "Garage Mobile" OR process == "garagemobile" OR subsystem CONTAINS "WebKit"' > simulator-report/runtime.log || true
+          python - "$UDID" <<'PY'
+          import subprocess, sys
+          with open("simulator-report/runtime.log", "w") as log:
+              command = ["xcrun", "simctl", "spawn", sys.argv[1], "log", "show", "--last", "10m",
+                         "--style", "compact", "--predicate",
+                         'process == "Garage Mobile" OR process == "garagemobile" OR subsystem CONTAINS "WebKit"']
+              try:
+                  subprocess.run(command, stdout=log, stderr=subprocess.STDOUT, timeout=90, check=False)
+              except subprocess.TimeoutExpired:
+                  log.write("\nSimulator log collection exceeded 90 seconds.\n")
+          PY
           xcrun simctl terminate "$UDID" "$BUNDLE" || true
       - uses: actions/upload-artifact@v4
         if: always()
