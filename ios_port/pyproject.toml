@@ -1,0 +1,16 @@
+[tool.briefcase]
+project_name = "Garage Mobile"
+bundle = "io.github.kqi5q"
+version = "1.56.0"
+url = "https://github.com/kqi5q/SaveGarage-iOS"
+license = {file = "../LICENSE"}
+author = "Save Garage contributors"
+
+[tool.briefcase.app.garagemobile]
+formal_name = "Garage Mobile"
+description = "Unofficial iOS port based on Save Garage"
+sources = ["src/garagemobile"]
+
+[tool.briefcase.app.garagemobile.iOS]
+requires = ["toga-iOS", "cryptography>=41,<45"]
+permission.local_network = "Connect to your own PlayStation on your local network."
