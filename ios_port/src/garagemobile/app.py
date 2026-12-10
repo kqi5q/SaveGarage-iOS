@@ -1,5 +1,6 @@
 """Experimental native shell; original engine is bundled by the build."""
 import os
+import importlib.util
 import sys
 import threading
 import traceback
@@ -12,20 +13,27 @@ class GarageMobile(toga.App):
     def startup(self):
         self.main_window = toga.MainWindow(title=self.formal_name)
         self.browser = toga.WebView()
-        self.status = toga.Label("Starting original engine (experimental)…")
-        self.main_window.content = toga.Box(children=[self.status, self.browser], style=toga.style.Pack(direction="column", flex=1))
+        self.status = toga.Label("iOS diagnostic build 9: initializing")
         self.browser.style.flex = 1
-        self.main_window.show()
         self.error = None
         self.stage = "Preparing local engine"
         self.ready = False
         self.port = None
-        self.data = Path(self.paths.data)
+        self.data = None
         self.log = toga.MultilineTextInput(readonly=True, style=toga.style.Pack(flex=1))
         self.main_window.content = toga.Box(children=[self.status, self.log], style=toga.style.Pack(direction="column", flex=1))
-        self.token = secrets.token_urlsafe(32)
-        self.add_background_task(self.wait_ready)
-        threading.Thread(target=self.engine, daemon=True).start()
+        self.main_window.show()
+
+    async def on_running(self, **kwargs):
+        try:
+            self.status.text = "Build 9: starting Python engine"
+            self.data = Path(self.paths.data)
+            self.token = secrets.token_urlsafe(32)
+            threading.Thread(target=self.engine, daemon=True).start()
+            await self.wait_ready()
+        except Exception:
+            self.status.text = "Build 9: initialization failed"
+            self.log.value = traceback.format_exc()
 
     def engine(self):
         try:
@@ -40,10 +48,16 @@ class GarageMobile(toga.App):
                               SAVEGARAGE_TOKEN=self.token, SAVEGARAGE_NO_BROWSER="1",
                               SAVEGARAGE_DESKTOP="1", XDG_DATA_HOME=str(data),
                               SAVEGARAGE_SHELL="ios/1.0")
-            for p in (root/"engine", root/"engine"/"workers", root/"vendor"):
+            entry = root / "engine" / "app.py"
+            if not entry.is_file() or not (root / "ui").is_dir():
+                raise FileNotFoundError("Original engine or UI missing from application bundle")
+            for p in reversed((root/"engine", root/"engine"/"workers", root/"vendor")):
                 sys.path.insert(0, str(p))
             self.stage = "Importing original engine"
-            import app
+            spec = importlib.util.spec_from_file_location("app", entry)
+            app = importlib.util.module_from_spec(spec)
+            sys.modules["app"] = app
+            spec.loader.exec_module(app)
             app.DATA.mkdir(parents=True, exist_ok=True)
             self.stage = "Loading configuration"
             app.load_signin()
@@ -77,7 +91,7 @@ class GarageMobile(toga.App):
                 self.status.text = "Engine startup failed"
                 self.log.value = self.error
                 return
-            self.status.text = self.stage + f" ({int(time.monotonic()-started)}s)"
+            self.status.text = "Build 9: " + self.stage + f" ({int(time.monotonic()-started)}s)"
             self.log.value = self.stage + ("\n" + detail if detail else "")
             if self.ready:
                 ok, detail = await asyncio.to_thread(probe)
