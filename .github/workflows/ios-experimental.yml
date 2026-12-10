@@ -1,0 +1,45 @@
+name: Experimental iOS IPA
+on:
+  push:
+    branches: [ios-port]
+    paths: ['ios_port/**', '.github/workflows/ios-experimental.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Install build tools
+        run: python -m pip install 'briefcase>=0.3.25,<0.4'
+      - name: Bundle original source
+        run: |
+          mkdir -p ios_port/src/garagemobile/upstream
+          cp -R engine ui vendor assets ios_port/src/garagemobile/upstream/
+          cp LICENSE NOTICE CREDITS.md ios_port/src/garagemobile/upstream/
+      - name: Generate Xcode project
+        working-directory: ios_port
+        run: briefcase create iOS --no-input
+      - name: Build unsigned device application
+        working-directory: ios_port
+        run: |
+          set -euo pipefail
+          PROJECT=$(find build -name '*.xcodeproj' -type d -print -quit)
+          test -n "$PROJECT"
+          xcodebuild -project "$PROJECT" -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath "$PWD/derived" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
+          APP=$(find derived/Build/Products/Release-iphoneos -maxdepth 1 -name '*.app' -type d -print -quit)
+          test -n "$APP"
+          mkdir -p Payload
+          ditto "$APP" "Payload/$(basename "$APP")"
+          ditto -c -k --keepParent Payload GarageMobile-experimental.ipa
+          unzip -t GarageMobile-experimental.ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GarageMobile-experimental-unsigned
+          path: ios_port/GarageMobile-experimental.ipa
+          if-no-files-found: error
