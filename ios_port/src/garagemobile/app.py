@@ -13,7 +13,7 @@ class GarageMobile(toga.App):
     def startup(self):
         self.main_window = toga.MainWindow(title=self.formal_name)
         self.browser = toga.WebView()
-        self.status = toga.Label("iOS diagnostic build 9: initializing")
+        self.status = toga.Label("iOS diagnostic build 10: initializing")
         self.browser.style.flex = 1
         self.error = None
         self.stage = "Preparing local engine"
@@ -26,13 +26,13 @@ class GarageMobile(toga.App):
 
     async def on_running(self, **kwargs):
         try:
-            self.status.text = "Build 9: starting Python engine"
+            self.status.text = "Build 10: starting Python engine"
             self.data = Path(self.paths.data)
             self.token = secrets.token_urlsafe(32)
             threading.Thread(target=self.engine, daemon=True).start()
             await self.wait_ready()
         except Exception:
-            self.status.text = "Build 9: initialization failed"
+            self.status.text = "Build 10: initialization failed"
             self.log.value = traceback.format_exc()
 
     def engine(self):
@@ -74,37 +74,29 @@ class GarageMobile(toga.App):
 
     async def wait_ready(self, *args):
         import asyncio
-        import urllib.request
         import time
         started = time.monotonic()
-        def probe():
-            try:
-                op = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-                req = urllib.request.Request(f"http://127.0.0.1:{self.port}/api/state", headers={"X-SaveGarage-Token": self.token})
-                with op.open(req, timeout=2) as response:
-                    return response.status == 200, ""
-            except Exception as exc:
-                return False, type(exc).__name__ + ": " + str(exc)
-        detail = ""
-        while True:
+        while not self.ready:
             if self.error:
                 self.status.text = "Engine startup failed"
                 self.log.value = self.error
                 return
-            self.status.text = "Build 9: " + self.stage + f" ({int(time.monotonic()-started)}s)"
-            self.log.value = self.stage + ("\n" + detail if detail else "")
-            if self.ready:
-                ok, detail = await asyncio.to_thread(probe)
-                if ok:
-                    self.browser.url = f"http://127.0.0.1:{self.port}/?sg_token={self.token}"
-                    self.status.text = "Based on Save Garage by NotHGM • Unofficial experimental port"
-                    self.main_window.content = toga.Box(children=[self.status, self.browser], style=toga.style.Pack(direction="column", flex=1))
-                    return
+            self.status.text = "Build 10: " + self.stage + f" ({int(time.monotonic()-started)}s)"
+            self.log.value = self.stage
             if time.monotonic()-started > 90:
                 self.status.text = "Engine startup timed out"
-                self.log.value = self.stage + "\n" + detail
                 return
             await asyncio.sleep(0.5)
+
+        # The server has already bound and activated its socket. Do not block
+        # the UI on /api/state, which can invoke desktop-only operations.
+        self.status.text = "Build 10: opening original interface"
+        self.browser.on_webview_load = self.page_loaded
+        self.main_window.content = toga.Box(children=[self.status, self.browser], style=toga.style.Pack(direction="column", flex=1))
+        self.browser.url = f"http://127.0.0.1:{self.port}/?sg_token={self.token}"
+
+    def page_loaded(self, widget, **kwargs):
+        self.status.text = "Save Garage by NotHGM • Experimental iOS port"
 
 def main():
     return GarageMobile()
