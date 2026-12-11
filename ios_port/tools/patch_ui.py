@@ -14,6 +14,19 @@ shim = """      const iosExport = location.hostname === '127.0.0.1' && window.we
 """
 if script.count(needle) != 1:
     raise SystemExit("The upstream local export hook changed; check the iOS integration.")
+# The bundled iOS app has no supported console backend. Do not send the
+# original desktop discovery or manual address actions to the local engine.
+connect_hook = "  async function act(path, body, after) {\n"
+connect_guard = """    if (path === '/api/discover' || path === '/api/console') {
+      S.localError = null;
+      toast(T('Finding a PS5 is not available in this iPhone build. You can still edit a local save.'), 'error');
+      return;
+    }
+"""
+if script.count(connect_hook) != 1:
+    raise SystemExit("The upstream Connect action hook changed; check the iOS integration.")
+script = script.replace(connect_hook, connect_hook + connect_guard, 1)
+
 target.write_text(script.replace(needle, shim + needle, 1), encoding="utf-8")
 
 # Render the original branded header and theme even before Python imports the engine.
