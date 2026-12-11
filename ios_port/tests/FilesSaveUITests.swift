@@ -58,13 +58,34 @@ final class FilesSaveUITests: XCTestCase {
         }
 
         let saved = app.descendants(matching: .any).matching(NSPredicate(
-            format: "label BEGINSWITH %@", "SARC0005"
+            format: "label CONTAINS[c] %@", "SARC0005"
         )).firstMatch
-        if !saved.waitForExistence(timeout: 30) {
-            let localFiles = app.staticTexts["On My iPhone"].firstMatch
-            if localFiles.exists && localFiles.isHittable { localFiles.tap() }
+        if !saved.waitForExistence(timeout: 15) {
+            // File import usually opens Recents. The export was written to
+            // On My iPhone, so navigate to that location explicitly.
+            let browse = app.tabBars.buttons["Browse"].firstMatch
+            if browse.waitForExistence(timeout: 15) && browse.isHittable { browse.tap() }
+            let locations = app.descendants(matching: .any).matching(NSPredicate(
+                format: "label ==[c] %@", "On My iPhone"
+            ))
+            let location = locations.firstMatch
+            if !location.waitForExistence(timeout: 8) && !saved.exists {
+                let back = app.navigationBars.buttons["Browse"].firstMatch
+                if back.exists && back.isHittable { back.tap() }
+            }
+            if !saved.exists && location.waitForExistence(timeout: 15) && location.isHittable {
+                location.tap()
+            }
         }
-        XCTAssertTrue(saved.waitForExistence(timeout: 60), "Exported fixture is missing from iOS Files")
+        let fixtureListed = saved.waitForExistence(timeout: 45)
+        if !fixtureListed {
+            let attachment = XCTAttachment(screenshot: app.screenshot())
+            attachment.name = "Native picker when exported fixture was not listed"
+            attachment.lifetime = .keepAlways
+            add(attachment)
+            print("Picker hierarchy: \(app.debugDescription)")
+        }
+        XCTAssertTrue(fixtureListed, "Exported fixture is missing from iOS Files")
         XCTAssertTrue(saved.isHittable, "Exported fixture is not selectable")
         saved.tap()
 
