@@ -149,16 +149,29 @@ jobs:
           xcrun simctl boot "$UDID" || true
           xcrun simctl bootstatus "$UDID" -b
           xcrun simctl install "$UDID" "$APP"
+          CONTAINER=$(xcrun simctl get_app_container "$UDID" "$BUNDLE" data)
+          mkdir -p "$CONTAINER/tmp"
+          CAPTURE_DIR=$(mktemp -d "$CONTAINER/tmp/savegarage-ci.XXXXXX")
           touch simulator-report/launch-start
-          xcrun simctl launch --stdout="$PWD/simulator-report/app-stdout.log" --stderr="$PWD/simulator-report/app-stderr.log" "$UDID" "$BUNDLE" | tee simulator-report/launch.txt
-          # Allow the cold simulator to finish loading the bundled JS and CSS.
-          for SEC in 10 40 110 200 170; do
-            sleep "$SEC"
-            xcrun simctl io "$UDID" screenshot "simulator-report/screen-delay-${SEC}s.png"
-            if grep -Fq "SAVEGARAGE_FIXTURE_ROUNDTRIP_OK" simulator-report/app-stdout.log; then
-              break
-            fi
-          done
+          SIMCTL_CHILD_SAVEGARAGE_SIM_CAPTURE_DIR="$CAPTURE_DIR" \
+            xcrun simctl launch --stdout="$PWD/simulator-report/app-stdout.log" --stderr="$PWD/simulator-report/app-stderr.log" "$UDID" "$BUNDLE" | tee simulator-report/launch.txt
+          capture() {
+            local phase="$1" deadline=$((SECONDS + $2))
+            while [ ! -f "$CAPTURE_DIR/$phase.ready" ]; do
+              if [ "$SECONDS" -ge "$deadline" ]; then
+                echo "::warning::Simulator did not reach $phase"
+                return 1
+              fi
+              sleep 0.25
+            done
+            local result=0
+            xcrun simctl io "$UDID" screenshot "simulator-report/$phase.png" || result=$?
+            touch "$CAPTURE_DIR/$phase.captured"
+            return "$result"
+          }
+          if ! { capture bundled-startup 35 && capture original-editor 370 && capture files-export 200; }; then
+            xcrun simctl io "$UDID" screenshot simulator-report/failure-state.png || true
+          fi
           python - "$UDID" <<'PY'
           import subprocess, sys
           with open("simulator-report/runtime.log", "w") as log:
@@ -194,6 +207,12 @@ jobs:
             echo "::error::Synthetic edit was not saved and exported to the native Files picker"
             exit 1
           fi
+          for PHASE in bundled-startup original-editor files-export; do
+            if [ ! -s "simulator-report/$PHASE.png" ]; then
+              echo "::error::Simulator screenshot missing: $PHASE"
+              exit 1
+            fi
+          done
       - uses: actions/upload-artifact@v4
         if: always()
         with:

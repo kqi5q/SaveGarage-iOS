@@ -89,6 +89,7 @@ class GarageMobile(toga.App):
                 continue
             if visible and not self.ready and self.port is None:
                 print(f"SAVEGARAGE_BUNDLED_SHELL: {time.monotonic()-self.startup_started:.2f}s", flush=True)
+                await self.simulator_checkpoint("bundled-startup")
                 return
 
     def engine(self):
@@ -289,6 +290,7 @@ class GarageMobile(toga.App):
                     self.status.text = "Save Garage is ready"
                     smoke = Path(__file__).parent / "simulator_ui.js"
                     if smoke.is_file():
+                        await self.simulator_checkpoint("original-editor")
                         await self.run_simulator_smoke(smoke)
                     return
             if not self.loaded:
@@ -299,6 +301,26 @@ class GarageMobile(toga.App):
             print(f"SAVEGARAGE_UI_ERROR: {type(exc).__name__}", flush=True)
         finally:
             self.retry_button.enabled = not self.loaded
+
+    async def simulator_checkpoint(self, phase):
+        # Only the simulator CI bundle contains the test script. The runner
+        # takes a framebuffer screenshot before allowing the app to advance.
+        if not Path(__file__).with_name("simulator_ui.js").is_file():
+            return
+        directory = os.environ.get("SAVEGARAGE_SIM_CAPTURE_DIR")
+        if not directory:
+            return
+        root = Path(directory)
+        try:
+            (root / f"{phase}.ready").touch()
+            deadline = time.monotonic() + 20
+            while not (root / f"{phase}.captured").exists():
+                if time.monotonic() >= deadline:
+                    print(f"SAVEGARAGE_SIM_CAPTURE_TIMEOUT: {phase}", flush=True)
+                    return
+                await asyncio.sleep(0.15)
+        except OSError as exc:
+            print(f"SAVEGARAGE_SIM_CAPTURE_ERROR: {phase}: {type(exc).__name__}", flush=True)
 
     async def run_simulator_smoke(self, script):
         # This script is copied into the simulator bundle only, never the IPA.
@@ -330,6 +352,7 @@ class GarageMobile(toga.App):
             print("SAVEGARAGE_FIXTURE_RESULT: " + json.dumps(result, sort_keys=True), flush=True)
             if all(result.get(key) is True for key in ("imported", "editEntered", "editSaved", "exportStarted", "exported")):
                 print("SAVEGARAGE_FIXTURE_ROUNDTRIP_OK", flush=True)
+                await self.simulator_checkpoint("files-export")
         except Exception as exc:
             print(f"SAVEGARAGE_UI_SMOKE_ERROR: {type(exc).__name__}", flush=True)
 
