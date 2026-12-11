@@ -86,7 +86,7 @@ class NativeExport:
 
         try:
             file = await asyncio.to_thread(stage_export, self.app.engine_module, selection, Path(self.working.name))
-            test_fixture = Path(__file__).with_name("simulator_fixture.bin")
+            test_fixture = Path(__file__).with_name("simulator_expected.bin")
             checks_fixture = test_fixture.is_file()
             fixture_matches = checks_fixture and file.read_bytes() == test_fixture.read_bytes()
             url = ObjCClass("NSURL").fileURLWithPath_(str(file))

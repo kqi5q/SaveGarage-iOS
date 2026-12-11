@@ -134,7 +134,7 @@ jobs:
           PY
           # The test script belongs only to the simulator build.
           cp tests/simulator_ui.js "$APP/app/garagemobile/simulator_ui.js"
-          PYTHONPATH=../tests python -c 'from test_platforms import money_jsav; import sys; sys.stdout.buffer.write(money_jsav())' > "$APP/app/garagemobile/simulator_fixture.bin"
+          PYTHONPATH=../tests python tests/make_simulator_fixtures.py "$APP/app/garagemobile"
           BUNDLE=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$APP/Info.plist")
           xcrun simctl boot "$UDID" || true
           xcrun simctl bootstatus "$UDID" -b
@@ -177,7 +177,7 @@ jobs:
             exit 1
           fi
           if ! grep -Fq "SAVEGARAGE_FIXTURE_ROUNDTRIP_OK" simulator-report/runtime.log simulator-report/app-stdout.log; then
-            echo "::error::Synthetic save did not round-trip to the native Files picker"
+            echo "::error::Synthetic edit was not saved and exported to the native Files picker"
             exit 1
           fi
       - uses: actions/upload-artifact@v4

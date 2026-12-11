@@ -32,13 +32,37 @@ JSON.stringify((() => {
             fileInput.files = transfer.files;
             checks.fixtureSelected = fileInput.files[0]?.name === 'SARC0005';
             if (checks.fixtureSelected) {
-                window.__sgFixtureRoundTrip = {imported: false, exportStarted: false, exported: null};
+                window.__sgFixtureRoundTrip = {
+                    imported: false, openedMoneyTab: false, editEntered: false,
+                    savePressed: false, editSaved: false, exportStarted: false, exported: null,
+                };
                 const result = window.__sgFixtureRoundTrip;
                 const locate = setInterval(() => {
-                    const button = q('#main [data-act="local-export"]:not(:disabled)');
+                    if (!result.openedMoneyTab) {
+                        const moneyTab = q('#main [data-act="tab"][data-tab="money"]');
+                        if (!visible(moneyTab)) return;
+                        result.imported = true;
+                        result.openedMoneyTab = true;
+                        moneyTab.click();
+                    }
+                    if (!result.editEntered) {
+                        const cash = q('#panel .cashfield input[data-edit="money"]');
+                        if (!visible(cash) || cash.dataset.init !== '500') return;
+                        cash.value = '750';
+                        result.editEntered = true;
+                        cash.dispatchEvent(new Event('input', {bubbles: true}));
+                    }
+                    if (!result.savePressed) {
+                        const save = q('#pending [data-act="save"]:not(:disabled)');
+                        if (!visible(save)) return;
+                        result.savePressed = true;
+                        save.click();
+                    }
+                    if (q('#pending-title')?.textContent.trim() !== 'Edits saved on this computer') return;
+                    result.editSaved = true;
+                    const button = q('#pending [data-act="local-export"]:not(:disabled)');
                     if (!visible(button)) return;
                     clearInterval(locate);
-                    result.imported = true;
                     result.exportStarted = true;
                     button.click();
                 }, 500);
