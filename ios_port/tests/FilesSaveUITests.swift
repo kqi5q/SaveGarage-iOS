@@ -89,13 +89,33 @@ final class FilesSaveUITests: XCTestCase {
         XCTAssertTrue(saved.isHittable, "Exported fixture is not selectable")
         saved.tap()
 
-        let money = web.buttons["Money"].firstMatch
-        XCTAssertTrue(money.waitForExistence(timeout: 90), "Imported fixture did not open in the editor")
+        let confirm = app.navigationBars.buttons["Open"].firstMatch
+        if confirm.waitForExistence(timeout: 8) && confirm.isHittable { confirm.tap() }
+
+        // The overview money card has a combined accessible name (title,
+        // description and current bank amount), not an exact "Money" label.
+        let overview = web.staticTexts["What do you want to change?"].firstMatch
+        let money = web.descendants(matching: .any).matching(NSPredicate(
+            format: "identifier IN %@ OR (elementType == %d AND label BEGINSWITH[c] %@)",
+            ["task-money", "tab-money"], XCUIElement.ElementType.button.rawValue, "Money"
+        )).firstMatch
+        let opened = overview.waitForExistence(timeout: 85) || money.waitForExistence(timeout: 25)
+        if !opened || !money.waitForExistence(timeout: 15) {
+            let attachment = XCTAttachment(screenshot: app.screenshot())
+            attachment.name = "Application after choosing exported file"
+            attachment.lifetime = .keepAlways
+            add(attachment)
+            print("Import hierarchy: \(app.debugDescription)")
+            XCTFail("Imported fixture did not display the edit tools")
+            return
+        }
         for _ in 0..<4 where !money.isHittable { web.swipeUp() }
-        XCTAssertTrue(money.isHittable, "Money tab is offscreen")
+        XCTAssertTrue(money.isHittable, "Money tool is offscreen")
         money.tap()
         let balance = web.staticTexts["$750"].firstMatch
-        XCTAssertTrue(balance.waitForExistence(timeout: 60), "Reopened save does not show the edited cash")
+        let editedBalanceShown = balance.waitForExistence(timeout: 60)
+        if !editedBalanceShown { print("Money screen hierarchy: \(app.debugDescription)") }
+        XCTAssertTrue(editedBalanceShown, "Reopened save does not show the edited cash")
         let reopened = XCTAttachment(screenshot: app.screenshot())
         reopened.name = "Reopened exported save shows adjusted cash"
         reopened.lifetime = .keepAlways
