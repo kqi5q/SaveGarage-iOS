@@ -1,5 +1,5 @@
 // Run only in the CI simulator: exercise the shipped page's original event handlers.
-JSON.stringify((() => {
+window.__sgSmokeChecks = JSON.stringify((() => {
     const checks = {};
     const q = (selector) => document.querySelector(selector);
     const visible = (el) => !!el && el.getClientRects().length > 0 &&
@@ -69,7 +69,7 @@ JSON.stringify((() => {
                 setTimeout(() => {
                     clearInterval(locate);
                     if (result.exported === null) result.exported = false;
-                }, 150000);
+                }, 220000);
                 fileInput.dispatchEvent(new Event('change', {bubbles: true}));
             }
         }

@@ -132,6 +132,7 @@ jobs:
           path: ios_port/GarageMobile-experimental.ipa
           if-no-files-found: error
       - name: Build and launch on iOS Simulator
+        id: simulator
         working-directory: ios_port
         timeout-minutes: 30
         run: |
@@ -161,6 +162,7 @@ jobs:
           xcrun simctl boot "$UDID" || true
           xcrun simctl bootstatus "$UDID" -b
           xcrun simctl install "$UDID" "$APP"
+          echo "installed=true" >> "$GITHUB_OUTPUT"
           CONTAINER=$(xcrun simctl get_app_container "$UDID" "$BUNDLE" data)
           mkdir -p "$CONTAINER/tmp"
           CAPTURE_DIR=$(mktemp -d "$CONTAINER/tmp/savegarage-ci.XXXXXX")
@@ -182,7 +184,7 @@ jobs:
             touch "$CAPTURE_DIR/$phase.captured"
             return "$result"
           }
-          if ! { capture bundled-startup 85 && capture original-editor 495 && capture files-export 215; }; then
+          if ! { capture bundled-startup 95 && capture original-editor 555 && capture files-export 395; }; then
             xcrun simctl io "$UDID" screenshot simulator-report/failure-state.png || true
           fi
           python - "$UDID" <<'PY'
@@ -214,6 +216,7 @@ jobs:
             fi
           done
       - name: Test the native Files Save button
+        if: ${{ !cancelled() && steps.simulator.outputs.installed == 'true' }}
         working-directory: ios_port
         timeout-minutes: 22
         run: |

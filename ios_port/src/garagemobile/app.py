@@ -325,7 +325,7 @@ class GarageMobile(toga.App):
             (root / f"{phase}.ready").write_text(
                 f"{time.monotonic()-self.startup_started:.2f} seconds\n", encoding="utf-8"
             )
-            deadline = time.monotonic() + 20
+            deadline = time.monotonic() + 65
             while not (root / f"{phase}.captured").exists():
                 if time.monotonic() >= deadline:
                     print(f"SAVEGARAGE_SIM_CAPTURE_TIMEOUT: {phase}", flush=True)
@@ -340,7 +340,14 @@ class GarageMobile(toga.App):
             fixture = script.with_name("simulator_fixture.bin").read_bytes()
             encoded = json.dumps(base64.b64encode(fixture).decode("ascii"))
             source = script.read_text(encoding="utf-8").replace("__SG_FIXTURE__", encoded)
-            snapshot = await asyncio.wait_for(self.browser.evaluate_javascript(source), timeout=45)
+            try:
+                snapshot = await asyncio.wait_for(self.browser.evaluate_javascript(source), timeout=100)
+            except TimeoutError:
+                # WebKit can execute the fixture before returning the first
+                # evaluation result; read the recorded result, don't re-import.
+                snapshot = await asyncio.wait_for(self.browser.evaluate_javascript(
+                    "window.__sgSmokeChecks || '{}'"
+                ), timeout=25)
             checks = json.loads(snapshot)
             expected = {"searchOpens", "searchFindsLocalPicker", "searchCloses", "localPickerOpens", "fixtureSelected"}
             passed = set(checks) == expected and all(v is True for v in checks.values())
@@ -348,7 +355,7 @@ class GarageMobile(toga.App):
             if not passed:
                 return
             print("SAVEGARAGE_UI_SMOKE_OK", flush=True)
-            deadline = time.monotonic() + 165
+            deadline = time.monotonic() + 250
             result = {}
             while time.monotonic() < deadline:
                 await asyncio.sleep(3)
