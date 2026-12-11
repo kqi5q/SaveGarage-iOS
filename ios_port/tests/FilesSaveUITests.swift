@@ -5,21 +5,31 @@ final class FilesSaveUITests: XCTestCase {
     func testSystemSaveButtonWritesFixture() throws {
         continueAfterFailure = false
         let app = XCUIApplication(bundleIdentifier: "io.github.kqi5q.garagemobile")
-        app.launchEnvironment["SAVEGARAGE_SIM_TEST_FILES_SAVE"] = "1"
         app.launch()
 
         let save = app.navigationBars.buttons["Save"].firstMatch
-        XCTAssertTrue(save.waitForExistence(timeout: 250), "Native Files Save button did not appear")
+        let enabled = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "exists == true AND enabled == true"),
+            object: save
+        )
+        let readiness = XCTWaiter.wait(for: [enabled], timeout: 300)
+        if readiness != .completed {
+            let failure = XCTAttachment(screenshot: app.screenshot())
+            failure.name = "Files picker did not enable Save"
+            failure.lifetime = .keepAlways
+            add(failure)
+        }
+        XCTAssertEqual(readiness, .completed, "Native Files Save button did not become enabled")
         XCTAssertTrue(save.isHittable, "Native Files Save button was not hittable")
-        let picker = XCTAttachment(screenshot: app.screenshot())
-        picker.name = "Native Files picker before Save"
-        picker.lifetime = .keepAlways
-        add(picker)
         save.tap()
 
-        // A dismissed sheet alone does not prove output. The runner compares
-        // the destination file against the expected bytes after this test.
+        // The host checks the actual copied bytes; disappearance of the
+        // accessibility element can lag and is only a diagnostic here.
         let dismissed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: save)
-        wait(for: [dismissed], timeout: 30)
+        _ = XCTWaiter.wait(for: [dismissed], timeout: 60)
+        let screenshot = XCTAttachment(screenshot: app.screenshot())
+        screenshot.name = "After tapping native Files Save"
+        screenshot.lifetime = .keepAlways
+        add(screenshot)
     }
 }

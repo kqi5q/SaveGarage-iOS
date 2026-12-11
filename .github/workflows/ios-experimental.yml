@@ -241,7 +241,6 @@ jobs:
           ats = info.setdefault("NSAppTransportSecurity", {})
           ats["NSAllowsLocalNetworking"] = True
           ats.setdefault("NSExceptionDomains", {}).setdefault("127.0.0.1", {})["NSExceptionAllowsInsecureHTTPLoads"] = True
-          info.update(UIFileSharingEnabled=True, LSSupportsOpeningDocumentsInPlace=True)
           p.write_bytes(plistlib.dumps(info))
           PYTHON
           cp tests/simulator_ui.js "$APP/app/garagemobile/simulator_ui.js"
@@ -250,14 +249,24 @@ jobs:
           codesign --force --sign - "$APP"
           xcrun simctl install "$UDID" "$APP"
           CONTAINER=$(xcrun simctl get_app_container "$UDID" "$BUNDLE" data)
-          OUT="$CONTAINER/Documents/Save Garage CI/SARC0005"
-          test ! -e "$OUT"
+          # Search only the isolated simulator, not the build host or a user
+          # device. Exclude our staging container so it cannot satisfy the test.
+          SIM_DATA=${CONTAINER%%/Containers/Data/Application/*}
+          test "$SIM_DATA" != "$CONTAINER"
+          ROOTS=("$SIM_DATA/Containers/Shared/AppGroup" "$SIM_DATA/Containers/Data/Application")
+          list_saves() {
+            find "${ROOTS[@]}" -type f -name SARC0005 ! -path "$CONTAINER/*" -print | sort
+          }
+          list_saves > simulator-report/files-before.txt
           xcodebuild "${FLAGS[@]}" -resultBundlePath "$PWD/simulator-report/files-ui.xcresult" test-without-building > simulator-report/files-ui-test.log 2>&1 || {
             tail -n 100 simulator-report/files-ui-test.log
             exit 1
           }
           CONTAINER=$(xcrun simctl get_app_container "$UDID" "$BUNDLE" data)
-          OUT="$CONTAINER/Documents/Save Garage CI/SARC0005"
+          list_saves > simulator-report/files-after.txt
+          comm -13 simulator-report/files-before.txt simulator-report/files-after.txt > simulator-report/files-new.txt
+          test "$(wc -l < simulator-report/files-new.txt | tr -d ' ')" = 1
+          OUT=$(cat simulator-report/files-new.txt)
           test -s "$OUT"
           cmp "$OUT" "$APP/app/garagemobile/simulator_expected.bin"
           echo "Native Files Save wrote the expected edited bytes" | tee simulator-report/files-save-verified.txt

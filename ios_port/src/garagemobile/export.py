@@ -1,6 +1,5 @@
 """Local-only, native export for an already open decrypted story save."""
 import asyncio
-import os
 import re
 import tempfile
 from pathlib import Path
@@ -94,14 +93,6 @@ class NativeExport:
             picker = ObjCClass("UIDocumentPickerViewController").alloc().initForExportingURLs_asCopy_([url], True)
             if picker is None:
                 raise RuntimeError("Could not create native Files picker")
-            if checks_fixture and os.environ.get("SAVEGARAGE_SIM_TEST_FILES_SAVE") == "1":
-                # Only the synthetic simulator bundle has an expected fixture.
-                # Use a disposable app folder, never a caller-provided path.
-                manager = ObjCClass("NSFileManager").defaultManager
-                documents = manager.URLsForDirectory_inDomains_(9, 1)[0]
-                destination = documents.URLByAppendingPathComponent_isDirectory_("Save Garage CI", True)
-                Path(str(destination.path)).mkdir(parents=True, exist_ok=True)
-                picker.directoryURL = destination
             self.picker = picker
             picker.delegate = self.picker_delegate
             root = self.app.main_window._impl.native.rootViewController
