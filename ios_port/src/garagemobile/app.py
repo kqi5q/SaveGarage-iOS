@@ -2,6 +2,7 @@
 import asyncio
 import os
 import importlib.util
+import json
 import sys
 import threading
 import traceback
@@ -223,6 +224,9 @@ class GarageMobile(toga.App):
                     # Keep the native view tree intact while confirming startup.
                     print("SAVEGARAGE_UI_READY", flush=True)
                     self.status.text = "Save Garage is ready"
+                    smoke = Path(__file__).parent / "simulator_ui.js"
+                    if smoke.is_file():
+                        await self.run_simulator_smoke(smoke)
                     return
             if not self.loaded:
                 self.status.text = "Interface didn’t finish loading."
@@ -233,12 +237,24 @@ class GarageMobile(toga.App):
         finally:
             self.retry_button.enabled = not self.loaded
 
+    async def run_simulator_smoke(self, script):
+        # This script is copied into the simulator bundle only, never the IPA.
+        try:
+            source = script.read_text(encoding="utf-8")
+            snapshot = await asyncio.wait_for(self.browser.evaluate_javascript(source), timeout=45)
+            checks = json.loads(snapshot)
+            expected = {"searchOpens", "searchFindsLocalPicker", "searchCloses", "localPickerOpens"}
+            passed = set(checks) == expected and all(v is True for v in checks.values())
+            print("SAVEGARAGE_UI_SMOKE: " + json.dumps(checks, sort_keys=True), flush=True)
+            if passed:
+                print("SAVEGARAGE_UI_SMOKE_OK", flush=True)
+        except Exception as exc:
+            print(f"SAVEGARAGE_UI_SMOKE_ERROR: {type(exc).__name__}", flush=True)
+
     async def interface_visible(self):
         # A finished WebKit navigation can still be an error page; look for a
         # visible control rendered by the original application's JavaScript.
         try:
-            import json
-
             snapshot = await asyncio.wait_for(self.browser.evaluate_javascript(
                 """JSON.stringify((() => {
                     if (document.title !== 'Save Garage') return null;

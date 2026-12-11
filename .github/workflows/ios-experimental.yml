@@ -62,6 +62,11 @@ jobs:
                       server.shutdown()
                       thread.join(timeout=5)
           PY
+      - name: Exercise offline editing on synthetic saves
+        run: |
+          python -m pip install pytest
+          python -m pytest -q tests/test_consumables.py tests/test_completion_100.py tests/test_clothing_unlock.py tests/test_garage_plates.py tests/test_garage_mods.py tests/test_checklist_items.py tests/test_jsav_padding.py
+
       - name: Generate Xcode project
         working-directory: ios_port
         run: briefcase create iOS --no-input
@@ -124,6 +129,8 @@ jobs:
           info["NSLocalNetworkUsageDescription"]="Connect to your own PlayStation on your local network."
           p.write_bytes(plistlib.dumps(info))
           PY
+          # The test script belongs only to the simulator build.
+          cp tests/simulator_ui.js "$APP/app/garagemobile/simulator_ui.js"
           BUNDLE=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$APP/Info.plist")
           xcrun simctl boot "$UDID" || true
           xcrun simctl bootstatus "$UDID" -b
@@ -134,7 +141,7 @@ jobs:
           for SEC in 10 40 110 200; do
             sleep "$SEC"
             xcrun simctl io "$UDID" screenshot "simulator-report/screen-delay-${SEC}s.png"
-            if grep -Fq "SAVEGARAGE_UI_READY" simulator-report/app-stdout.log; then
+            if grep -Fq "SAVEGARAGE_UI_SMOKE_OK" simulator-report/app-stdout.log; then
               break
             fi
           done
@@ -159,6 +166,10 @@ jobs:
           xcrun simctl terminate "$UDID" "$BUNDLE" || true
           if ! grep -Fq "SAVEGARAGE_UI_READY" simulator-report/runtime.log simulator-report/app-stdout.log; then
             echo "::error::Original Save Garage controls were not confirmed in WebKit"
+            exit 1
+          fi
+          if ! grep -Fxq "SAVEGARAGE_UI_SMOKE_OK" simulator-report/app-stdout.log && ! grep -Fq "SAVEGARAGE_UI_SMOKE_OK" simulator-report/runtime.log; then
+            echo "::error::Original search and file picker did not pass interaction checks"
             exit 1
           fi
       - uses: actions/upload-artifact@v4
