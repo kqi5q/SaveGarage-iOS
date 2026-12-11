@@ -8,7 +8,7 @@ permissions:
   contents: read
 jobs:
   build:
-    runs-on: macos-15-intel
+    runs-on: macos-15
     timeout-minutes: 50
     steps:
       - uses: actions/checkout@v4
@@ -131,9 +131,12 @@ jobs:
           touch simulator-report/launch-start
           xcrun simctl launch --stdout="$PWD/simulator-report/app-stdout.log" --stderr="$PWD/simulator-report/app-stderr.log" "$UDID" "$BUNDLE" | tee simulator-report/launch.txt
           # Allow the cold simulator to finish loading the bundled JS and CSS.
-          for SEC in 10 40 110; do
+          for SEC in 10 40 110 200; do
             sleep "$SEC"
             xcrun simctl io "$UDID" screenshot "simulator-report/screen-delay-${SEC}s.png"
+            if grep -Fq "SAVEGARAGE_UI_READY" simulator-report/app-stdout.log; then
+              break
+            fi
           done
           python - "$UDID" <<'PY'
           import subprocess, sys

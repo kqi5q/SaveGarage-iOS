@@ -6,12 +6,18 @@ import sys
 import threading
 import traceback
 import secrets
+import signal
+import time
 import socket
 from pathlib import Path
 import toga
 
 class GarageMobile(toga.App):
     def startup(self):
+        # The embedded interpreter may not set CPython's normal SIGPIPE policy.
+        # WebKit cancels timed-out requests; an unwritable socket must raise
+        # BrokenPipeError, not kill the entire application.
+        signal.signal(signal.SIGPIPE, signal.SIG_IGN)
         self.main_window = toga.MainWindow(title=self.formal_name)
         self.browser = toga.WebView()
         self.status = toga.Label("Starting Save Garage…")
@@ -81,12 +87,20 @@ class GarageMobile(toga.App):
                 def do_GET(self):
                     if self.path.split("?", 1)[0] != "/api/state":
                         return super().do_GET()
+                    started = time.monotonic()
                     try:
-                        return super().do_GET()
+                        super().do_GET()
+                    except (BrokenPipeError, ConnectionResetError) as exc:
+                        self.close_connection = True
+                        print(f"SAVEGARAGE_STATE_CLIENT_CLOSED: {type(exc).__name__}", flush=True)
                     except Exception as exc:
                         print(f"SAVEGARAGE_STATE_ERROR: {type(exc).__name__}", flush=True)
                         self.close_connection = True
                         raise
+                    else:
+                        if not getattr(type(self), "state_completed", False):
+                            type(self).state_completed = True
+                            print(f"SAVEGARAGE_STATE_SENT: {time.monotonic()-started:.2f}s", flush=True)
 
                 def log_request(self, code="-", size="-"):
                     # Status only: do not record headers/payloads, query strings or saves.
@@ -110,7 +124,6 @@ class GarageMobile(toga.App):
             self.error = traceback.format_exc()
 
     async def wait_ready(self, *args):
-        import time
         started = time.monotonic()
         while not self.ready:
             if self.error:
@@ -202,7 +215,8 @@ class GarageMobile(toga.App):
             await self._set_initial_cookie(origin)
             self._install_startup_probe()
             self.browser.url = origin
-            for _ in range(60):
+            deadline = time.monotonic() + 360
+            while time.monotonic() < deadline:
                 await asyncio.sleep(2)
                 if await self.interface_visible():
                     self.loaded = True
