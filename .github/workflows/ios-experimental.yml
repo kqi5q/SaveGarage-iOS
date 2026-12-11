@@ -213,6 +213,45 @@ jobs:
               exit 1
             fi
           done
+      - name: Test the native Files Save button
+        working-directory: ios_port
+        timeout-minutes: 22
+        run: |
+          set -euo pipefail
+          PROJECT=$(find build/garagemobile/ios/xcode -maxdepth 1 -name '*.xcodeproj' -type d -print -quit)
+          APP=$(find simulator-derived/Build/Products/Debug-iphonesimulator -maxdepth 1 -name '*.app' -type d -print -quit)
+          BUNDLE=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$APP/Info.plist")
+          UDID=$(xcrun simctl list devices booted -j | python -c 'import json,sys; d=json.load(sys.stdin)["devices"]; print(next(x["udid"] for items in d.values() for x in items if x["name"].startswith("iPhone") and x["state"]=="Booted"))')
+          export GEM_HOME="$RUNNER_TEMP/savegarage-test-gems"
+          gem install xcodeproj -v 1.27.0 --no-document
+          ruby tools/add_files_ui_test.rb "$PROJECT" tests/FilesSaveUITests.swift
+          FLAGS=(-project "$PROJECT" -scheme GarageFilesUITests -configuration Debug -destination "id=$UDID" -derivedDataPath "$PWD/simulator-derived" -parallel-testing-enabled NO)
+          xcodebuild "${FLAGS[@]}" build-for-testing > simulator-report/files-ui-build.log 2>&1
+          python - "$APP/Info.plist" <<'PYTHON'
+          import plistlib, sys
+          from pathlib import Path
+          p = Path(sys.argv[1])
+          info = plistlib.loads(p.read_bytes())
+          ats = info.setdefault("NSAppTransportSecurity", {})
+          ats["NSAllowsLocalNetworking"] = True
+          ats.setdefault("NSExceptionDomains", {}).setdefault("127.0.0.1", {})["NSExceptionAllowsInsecureHTTPLoads"] = True
+          info.update(UIFileSharingEnabled=True, LSSupportsOpeningDocumentsInPlace=True)
+          p.write_bytes(plistlib.dumps(info))
+          PYTHON
+          cp tests/simulator_ui.js "$APP/app/garagemobile/simulator_ui.js"
+          PYTHONPATH=../tests python tests/make_simulator_fixtures.py "$APP/app/garagemobile"
+          # Re-sign the simulator bundle after adding the test resources.
+          codesign --force --sign - "$APP"
+          xcrun simctl install "$UDID" "$APP"
+          CONTAINER=$(xcrun simctl get_app_container "$UDID" "$BUNDLE" data)
+          OUT="$CONTAINER/Documents/Save Garage CI/SARC0005"
+          test ! -e "$OUT"
+          xcodebuild "${FLAGS[@]}" -resultBundlePath "$PWD/simulator-report/files-ui.xcresult" test-without-building > simulator-report/files-ui-test.log 2>&1
+          CONTAINER=$(xcrun simctl get_app_container "$UDID" "$BUNDLE" data)
+          OUT="$CONTAINER/Documents/Save Garage CI/SARC0005"
+          test -s "$OUT"
+          cmp "$OUT" "$APP/app/garagemobile/simulator_expected.bin"
+          echo "Native Files Save wrote the expected edited bytes" | tee simulator-report/files-save-verified.txt
       - uses: actions/upload-artifact@v4
         if: always()
         with:
