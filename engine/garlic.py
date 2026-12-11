@@ -1099,10 +1099,62 @@ class Garlic:
             how = 'none' + (', ALL_PROXY is set (curl uses it)' if os.environ.get('ALL_PROXY') or os.environ.get('all_proxy') else '')
         return said + '\nproxy: ' + how
 
+    def _ios_signin_opener(self):
+        """Verified HTTPS for the existing device-approval flow, never a subprocess."""
+        import ssl
+        import certifi
+
+        class NoRedirect(urllib.request.HTTPRedirectHandler):
+            def redirect_request(self, req, fp, code, msg, headers, newurl):
+                return None  # never forward a device-approval request to a redirect
+
+        proxies = {"https": self.proxy} if self.proxy else {}
+        tls = ssl.create_default_context()
+        tls.load_verify_locations(cafile=certifi.where())
+        return urllib.request.build_opener(
+            urllib.request.ProxyHandler(proxies), urllib.request.HTTPSHandler(context=tls), NoRedirect(),
+        )
+
+    def _device_ios(self, path, obj):
+        """Transport only: all existing approval, expiry and rate-limit checks stay in sign_in."""
+        from urllib.error import HTTPError, URLError
+        import ssl
+
+        if self.server != DEFAULT_SERVER or path not in ("/api/v1/device/code", "/api/v1/device/token"):
+            raise SignInError("unreachable", detail="The iOS sign-in requires the official GarlicSaves HTTPS service.")
+        req = urllib.request.Request(
+            self.server + path, data=json.dumps(obj).encode("utf-8"), method="POST",
+            headers={"Content-Type": "application/json", "Accept": "application/json", "User-Agent": self.user_agent},
+        )
+        try:
+            try:
+                response = self._ios_signin_opener().open(req, timeout=25)
+            except HTTPError as error:
+                response = error  # the ordinary approval loop interprets HTTP statuses
+            with response:
+                status = response.code
+                headers = {name.lower(): value for name, value in response.headers.items()}
+                body = response.read(65537)
+        except (OSError, URLError, ImportError) as error:
+            cause = getattr(error, "reason", error)
+            reason = ("Certificate verification failed." if isinstance(cause, ssl.SSLCertVerificationError)
+                      else "The request timed out." if isinstance(cause, TimeoutError)
+                      else "No response over HTTPS.")
+            raise SignInError("unreachable", detail="iOS HTTPS: " + reason) from None
+        if len(body) > 65536:
+            return status, headers, None
+        try:
+            data = json.loads(body)
+        except (ValueError, UnicodeError):
+            data = None
+        return status, headers, data if isinstance(data, dict) else None
+
     def _device(self, path, obj):
         """POST obj as JSON to one of GarlicSaves' device endpoints, without the worker key. Returns (HTTP status,
         headers, the answer when it is a JSON object, else None). No answer at all raises SignInError('unreachable'),
         its detail what curl did (diagnose)."""
+        if sys.platform == "ios":
+            return self._device_ios(path, obj)
         secrets = [v for v in obj.values() if isinstance(v, str) and v != DEVICE_NAME]
         try:
             status, headers, body = self._curl(['-X', 'POST', '-H', 'Content-Type: application/json', '-H', 'Accept: application/json',
