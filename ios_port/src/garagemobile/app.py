@@ -296,7 +296,8 @@ class GarageMobile(toga.App):
                     smoke = Path(__file__).parent / "simulator_ui.js"
                     if smoke.is_file():
                         await self.simulator_checkpoint("original-editor")
-                        await self.run_simulator_smoke(smoke)
+                        if os.environ.get("SAVEGARAGE_SIM_MANUAL_IMPORT") != "1":
+                            await self.run_simulator_smoke(smoke)
                     return
             if not self.loaded:
                 self.status.text = "Interface didn’t finish loading."

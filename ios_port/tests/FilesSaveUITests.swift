@@ -31,5 +31,53 @@ final class FilesSaveUITests: XCTestCase {
         screenshot.name = "After tapping native Files Save"
         screenshot.lifetime = .keepAlways
         add(screenshot)
+
+        // A fresh launch must import from the actual iOS picker, not from
+        // the previous WebView nor the simulator's JS-injected fixture.
+        app.terminate()
+        app.launchEnvironment["SAVEGARAGE_SIM_MANUAL_IMPORT"] = "1"
+        app.launch()
+        let web = app.webViews.firstMatch
+        let local = web.buttons["Open a save on this computer"].firstMatch
+        XCTAssertTrue(local.waitForExistence(timeout: 230), "Original local import button did not appear")
+        for _ in 0..<4 where !local.isHittable { web.swipeUp() }
+        XCTAssertTrue(local.isHittable, "Original local import button is offscreen")
+        local.tap()
+
+        let choose = web.staticTexts["Choose a file"].firstMatch
+        XCTAssertTrue(choose.waitForExistence(timeout: 30), "Original file input did not open")
+        for _ in 0..<4 where !choose.isHittable { web.swipeUp() }
+        XCTAssertTrue(choose.isHittable, "Original file input is offscreen")
+        choose.tap()
+
+        let chooseFiles = app.buttons.matching(NSPredicate(
+            format: "label ==[c] %@ OR label ==[c] %@", "Choose File", "Browse"
+        )).firstMatch
+        if chooseFiles.waitForExistence(timeout: 20) && chooseFiles.isHittable {
+            chooseFiles.tap()
+        }
+
+        let saved = app.descendants(matching: .any).matching(NSPredicate(
+            format: "label BEGINSWITH %@", "SARC0005"
+        )).firstMatch
+        if !saved.waitForExistence(timeout: 30) {
+            let localFiles = app.staticTexts["On My iPhone"].firstMatch
+            if localFiles.exists && localFiles.isHittable { localFiles.tap() }
+        }
+        XCTAssertTrue(saved.waitForExistence(timeout: 60), "Exported fixture is missing from iOS Files")
+        XCTAssertTrue(saved.isHittable, "Exported fixture is not selectable")
+        saved.tap()
+
+        let money = web.buttons["Money"].firstMatch
+        XCTAssertTrue(money.waitForExistence(timeout: 90), "Imported fixture did not open in the editor")
+        for _ in 0..<4 where !money.isHittable { web.swipeUp() }
+        XCTAssertTrue(money.isHittable, "Money tab is offscreen")
+        money.tap()
+        let balance = web.staticTexts["$750"].firstMatch
+        XCTAssertTrue(balance.waitForExistence(timeout: 60), "Reopened save does not show the edited cash")
+        let reopened = XCTAttachment(screenshot: app.screenshot())
+        reopened.name = "Reopened exported save shows adjusted cash"
+        reopened.lifetime = .keepAlways
+        add(reopened)
     }
 }
