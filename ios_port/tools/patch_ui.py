@@ -28,9 +28,15 @@ head = source.split(anchor, 1)[0]
 head = re.sub(r"<script\b[^>]*>.*?</script>", "", head, flags=re.I | re.S)
 head = head.replace('<meta charset="utf-8">', """<meta charset="utf-8">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src file:; img-src file: data:; font-src file:; base-uri 'none'; form-action 'none'">""")
-head = head.replace('<header class="mast" id="mast">', '<header class="mast" id="mast" inert>')
-if 'id="mast" inert' not in head:
-    raise SystemExit("The upstream masthead anchor changed")
+# Only show the original wordmark and branding here. Search, language
+# selection, and the other real controls appear once the editor is ready.
+mast_start = head.find('<header class="mast" id="mast">')
+brand_start = head.find('<a class="brand" href="./">', mast_start)
+brand_end = head.find("</a>", brand_start)
+if not 0 <= mast_start < brand_start < brand_end:
+    raise SystemExit("The upstream masthead branding changed")
+brand = head[brand_start:brand_end].replace('<a class="brand" href="./">', '<div class="brand">', 1)
+head = head[:mast_start] + '<header class="mast" id="mast"><div class="mast-row">' + brand + "</div></div></header>"
 target.with_name("ios-startup.html").write_text(head + anchor + """
     <section class="panel" aria-live="polite">
       <p class="loading" id="ios-bundled-launch" role="status">Opening Save Garage…</p>

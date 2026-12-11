@@ -21,7 +21,7 @@ class GarageMobile(toga.App):
         # BrokenPipeError, not kill the entire application.
         signal.signal(signal.SIGPIPE, signal.SIG_IGN)
         self.startup_started = time.monotonic()
-        self.main_window = toga.MainWindow(title=self.formal_name)
+        self.main_window = toga.MainWindow(title="Save Garage")
         self.browser = toga.WebView()
         self.status = toga.Label("Starting Save Garage…")
         self.browser.style.flex = 1
@@ -37,6 +37,7 @@ class GarageMobile(toga.App):
         self.data = None
         self.log = toga.MultilineTextInput(readonly=True, style=toga.style.Pack(flex=1))
         self.retry_button.enabled = False
+        self.retry_button.style.display = "none"
         self.layout = toga.Box(children=[self.status, self.browser, self.retry_button],
                                style=toga.style.Pack(direction="column", flex=1))
         self.main_window.content = self.layout
@@ -265,6 +266,7 @@ class GarageMobile(toga.App):
         if not self.ready or self.loaded:
             return
         self.retry_button.enabled = False
+        self.retry_button.style.display = "none"
         self.status.text = "Opening Save Garage…"
         origin = f"http://127.0.0.1:{self.port}/"
         try:
@@ -287,7 +289,7 @@ class GarageMobile(toga.App):
                     self.loaded = True
                     # Keep the native view tree intact while confirming startup.
                     print(f"SAVEGARAGE_UI_READY: {time.monotonic() - self.startup_started:.2f}s", flush=True)
-                    self.status.text = "Save Garage is ready"
+                    self.status.style.display = "none"
                     smoke = Path(__file__).parent / "simulator_ui.js"
                     if smoke.is_file():
                         await self.simulator_checkpoint("original-editor")
@@ -301,6 +303,8 @@ class GarageMobile(toga.App):
             print(f"SAVEGARAGE_UI_ERROR: {type(exc).__name__}", flush=True)
         finally:
             self.retry_button.enabled = not self.loaded
+            if not self.loaded:
+                self.retry_button.style.display = "pack"
 
     async def simulator_checkpoint(self, phase):
         # Only the simulator CI bundle contains the test script. The runner
