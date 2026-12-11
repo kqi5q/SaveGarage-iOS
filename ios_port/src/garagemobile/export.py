@@ -45,7 +45,7 @@ class NativeExport:
             def userContentController_didReceiveScriptMessage_(self, controller, message) -> None:
                 frame = message.frameInfo
                 origin = frame.securityOrigin
-                if not frame.isMainFrame or str(origin.protocol) != "http":
+                if not frame.isMainFrame() or str(origin.protocol) != "http":
                     return
                 if str(origin.host) != "127.0.0.1" or origin.port != owner.app.port:
                     return
