@@ -131,6 +131,7 @@ jobs:
           PY
           # The test script belongs only to the simulator build.
           cp tests/simulator_ui.js "$APP/app/garagemobile/simulator_ui.js"
+          PYTHONPATH=../tests python -c 'from test_platforms import money_jsav; import sys; sys.stdout.buffer.write(money_jsav())' > "$APP/app/garagemobile/simulator_fixture.bin"
           BUNDLE=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$APP/Info.plist")
           xcrun simctl boot "$UDID" || true
           xcrun simctl bootstatus "$UDID" -b
@@ -138,17 +139,17 @@ jobs:
           touch simulator-report/launch-start
           xcrun simctl launch --stdout="$PWD/simulator-report/app-stdout.log" --stderr="$PWD/simulator-report/app-stderr.log" "$UDID" "$BUNDLE" | tee simulator-report/launch.txt
           # Allow the cold simulator to finish loading the bundled JS and CSS.
-          for SEC in 10 40 110 200; do
+          for SEC in 10 40 110 200 170; do
             sleep "$SEC"
             xcrun simctl io "$UDID" screenshot "simulator-report/screen-delay-${SEC}s.png"
-            if grep -Fq "SAVEGARAGE_UI_SMOKE_OK" simulator-report/app-stdout.log; then
+            if grep -Fq "SAVEGARAGE_FIXTURE_ROUNDTRIP_OK" simulator-report/app-stdout.log; then
               break
             fi
           done
           python - "$UDID" <<'PY'
           import subprocess, sys
           with open("simulator-report/runtime.log", "w") as log:
-              command = ["xcrun", "simctl", "spawn", sys.argv[1], "log", "show", "--last", "10m",
+              command = ["xcrun", "simctl", "spawn", sys.argv[1], "log", "show", "--last", "15m",
                          "--style", "compact", "--predicate",
                          'process == "Garage Mobile" OR process == "garagemobile" OR subsystem CONTAINS "WebKit"']
               try:
@@ -170,6 +171,10 @@ jobs:
           fi
           if ! grep -Fxq "SAVEGARAGE_UI_SMOKE_OK" simulator-report/app-stdout.log && ! grep -Fq "SAVEGARAGE_UI_SMOKE_OK" simulator-report/runtime.log; then
             echo "::error::Original search and file picker did not pass interaction checks"
+            exit 1
+          fi
+          if ! grep -Fq "SAVEGARAGE_FIXTURE_ROUNDTRIP_OK" simulator-report/runtime.log simulator-report/app-stdout.log; then
+            echo "::error::Synthetic save did not round-trip through the app interface"
             exit 1
           fi
       - uses: actions/upload-artifact@v4

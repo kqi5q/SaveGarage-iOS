@@ -25,6 +25,46 @@ JSON.stringify((() => {
         const picker = q('#main details[data-keep="localPick"]');
         const fileInput = picker?.querySelector('input[data-local-open]:not(:disabled)');
         checks.localPickerOpens = picker?.open === true && visible(fileInput?.closest('label'));
+        if (checks.localPickerOpens) {
+            const bytes = Uint8Array.from(atob(__SG_FIXTURE__), char => char.charCodeAt(0));
+            const transfer = new DataTransfer();
+            transfer.items.add(new File([bytes], 'SARC0005', {type: 'application/octet-stream'}));
+            fileInput.files = transfer.files;
+            checks.fixtureSelected = fileInput.files[0]?.name === 'SARC0005';
+            if (checks.fixtureSelected) {
+                window.__sgFixtureRoundTrip = {imported: false, exportStarted: false, exported: null};
+                const result = window.__sgFixtureRoundTrip;
+                const click = HTMLAnchorElement.prototype.click;
+                let timeout;
+                HTMLAnchorElement.prototype.click = function (...args) {
+                    if (result.exportStarted && this.download === 'SARC0005' && this.href.startsWith('blob:')) {
+                        HTMLAnchorElement.prototype.click = click;
+                        clearTimeout(timeout);
+                        // Check the exact downloadable bytes without opening the native save dialog.
+                        fetch(this.href).then(res => res.arrayBuffer()).then(buffer => {
+                            const data = new Uint8Array(buffer);
+                            result.exported = data.length === bytes.length && data.every((v, i) => v === bytes[i]);
+                        }, () => { result.exported = false; });
+                        return;
+                    }
+                    return click.apply(this, args);
+                };
+                const locate = setInterval(() => {
+                    const button = q('#main [data-act="local-export"]:not(:disabled)');
+                    if (!visible(button)) return;
+                    clearInterval(locate);
+                    result.imported = true;
+                    result.exportStarted = true;
+                    button.click();
+                }, 500);
+                timeout = setTimeout(() => {
+                    clearInterval(locate);
+                    HTMLAnchorElement.prototype.click = click;
+                    result.exported = false;
+                }, 150000);
+                fileInput.dispatchEvent(new Event('change', {bubbles: true}));
+            }
+        }
         return checks;
     } finally {
         if (q('#find-dialog')?.open) q('#find-dialog [data-find-close]')?.click();

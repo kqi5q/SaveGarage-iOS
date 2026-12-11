@@ -1,5 +1,6 @@
 """Experimental native shell; original engine is bundled by the build."""
 import asyncio
+import base64
 import os
 import importlib.util
 import json
@@ -84,8 +85,23 @@ class GarageMobile(toga.App):
             class MobileHandler(app.H):
                 protocol_version = "HTTP/1.1"
                 timeout = 10
+                smoke_routes = frozenset((
+                    "/api/offline-backups", "/api/local-library", "/api/platform/inspect",
+                    "/api/platform/open", "/api/local-file",
+                ))
+                smoke_enabled = (Path(__file__).parent / "simulator_ui.js").is_file()
+
+                def _trace_smoke_route(self):
+                    route = self.path.split("?", 1)[0]
+                    if self.smoke_enabled and route in self.smoke_routes:
+                        print(f"SAVEGARAGE_FIXTURE_HTTP_IN: {self.command} {route}", flush=True)
+
+                def do_POST(self):
+                    self._trace_smoke_route()
+                    return super().do_POST()
 
                 def do_GET(self):
+                    self._trace_smoke_route()
                     if self.path.split("?", 1)[0] != "/api/state":
                         return super().do_GET()
                     started = time.monotonic()
@@ -105,7 +121,10 @@ class GarageMobile(toga.App):
 
                 def log_request(self, code="-", size="-"):
                     # Status only: do not record headers/payloads, query strings or saves.
-                    if getattr(self, "path", "").split("?", 1)[0] == "/api/state":
+                    route = getattr(self, "path", "").split("?", 1)[0]
+                    if self.smoke_enabled and route in self.smoke_routes:
+                        print(f"SAVEGARAGE_FIXTURE_HTTP_OUT: {self.command} {route} {code}", flush=True)
+                    if route == "/api/state":
                         status = str(code)
                         if status != getattr(type(self), "last_state_status", None):
                             type(self).last_state_status = status
@@ -240,14 +259,33 @@ class GarageMobile(toga.App):
     async def run_simulator_smoke(self, script):
         # This script is copied into the simulator bundle only, never the IPA.
         try:
-            source = script.read_text(encoding="utf-8")
+            fixture = script.with_name("simulator_fixture.bin").read_bytes()
+            encoded = json.dumps(base64.b64encode(fixture).decode("ascii"))
+            source = script.read_text(encoding="utf-8").replace("__SG_FIXTURE__", encoded)
             snapshot = await asyncio.wait_for(self.browser.evaluate_javascript(source), timeout=45)
             checks = json.loads(snapshot)
-            expected = {"searchOpens", "searchFindsLocalPicker", "searchCloses", "localPickerOpens"}
+            expected = {"searchOpens", "searchFindsLocalPicker", "searchCloses", "localPickerOpens", "fixtureSelected"}
             passed = set(checks) == expected and all(v is True for v in checks.values())
             print("SAVEGARAGE_UI_SMOKE: " + json.dumps(checks, sort_keys=True), flush=True)
-            if passed:
-                print("SAVEGARAGE_UI_SMOKE_OK", flush=True)
+            if not passed:
+                return
+            print("SAVEGARAGE_UI_SMOKE_OK", flush=True)
+            deadline = time.monotonic() + 165
+            result = {}
+            while time.monotonic() < deadline:
+                await asyncio.sleep(3)
+                try:
+                    status = await asyncio.wait_for(self.browser.evaluate_javascript(
+                        "JSON.stringify(window.__sgFixtureRoundTrip || {})"
+                    ), timeout=10)
+                    result = json.loads(status)
+                except TimeoutError:
+                    continue
+                if result.get("exported") is not None:
+                    break
+            print("SAVEGARAGE_FIXTURE_RESULT: " + json.dumps(result, sort_keys=True), flush=True)
+            if all(result.get(key) is True for key in ("imported", "exportStarted", "exported")):
+                print("SAVEGARAGE_FIXTURE_ROUNDTRIP_OK", flush=True)
         except Exception as exc:
             print(f"SAVEGARAGE_UI_SMOKE_ERROR: {type(exc).__name__}", flush=True)
 
