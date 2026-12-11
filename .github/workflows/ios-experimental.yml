@@ -95,8 +95,10 @@ jobs:
       - name: Verify native export staging with synthetic files
         run: PYTHONPATH=ios_port/src python -m unittest discover -s ios_port/tests -p test_native_export.py -v
 
-      - name: Verify iOS sign-in transport with mocked approval
-        run: PYTHONPATH=engine python -m unittest discover -s ios_port/tests -p test_ios_signin_transport.py -v
+      - name: Verify iOS account sign-in, persistence, and sign-out with mocked approval
+        run: |
+          PYTHONPATH=engine python -m unittest discover -s ios_port/tests -p test_ios_signin_transport.py -v
+          PYTHONPATH=engine python -m unittest discover -s ios_port/tests -p test_account_state.py -v
 
       - name: Generate Xcode project
         working-directory: ios_port

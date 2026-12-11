@@ -109,9 +109,28 @@ final class FilesSaveUITests: XCTestCase {
             XCTFail("Imported fixture did not display the edit tools")
             return
         }
-        for _ in 0..<4 where !money.isHittable { web.swipeUp() }
-        XCTAssertTrue(money.isHittable, "Money tool is offscreen")
-        money.tap()
+        let moneyChoices = web.descendants(matching: .any).matching(NSPredicate(
+            format: "identifier IN %@ OR (elementType == %d AND label BEGINSWITH[c] %@)",
+            ["task-money", "tab-money"], XCUIElement.ElementType.button.rawValue, "Money"
+        ))
+        var actionable = moneyChoices.allElementsBoundByIndex.first { $0.isHittable }
+        for _ in 0..<5 where actionable == nil {
+            web.swipeDown()
+            actionable = moneyChoices.allElementsBoundByIndex.first { $0.isHittable }
+        }
+        for _ in 0..<5 where actionable == nil {
+            web.swipeUp()
+            actionable = moneyChoices.allElementsBoundByIndex.first { $0.isHittable }
+        }
+        guard let choice = actionable else {
+            let attachment = XCTAttachment(screenshot: app.screenshot())
+            attachment.name = "Money tool location after reopened save"
+            attachment.lifetime = .keepAlways
+            add(attachment)
+            XCTFail("Money tool was visible to accessibility but not tappable")
+            return
+        }
+        choice.tap()
         let balance = web.staticTexts["$750"].firstMatch
         let editedBalanceShown = balance.waitForExistence(timeout: 60)
         if !editedBalanceShown { print("Money screen hierarchy: \(app.debugDescription)") }
