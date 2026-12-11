@@ -2,7 +2,17 @@ name: Experimental iOS IPA
 on:
   push:
     branches: [ios-native]
-    paths: ['ios_port/**', 'ui/app.js', '.github/workflows/ios-experimental.yml']
+    paths:
+      - 'ios_port/**'
+      - 'engine/**'
+      - 'ui/**'
+      - 'vendor/**'
+      - 'assets/**'
+      - 'tests/**'
+      - 'LICENSE'
+      - 'NOTICE'
+      - 'CREDITS.md'
+      - '.github/workflows/ios-experimental.yml'
   workflow_dispatch:
 permissions:
   contents: read
@@ -168,6 +178,10 @@ jobs:
             fi
           done
           xcrun simctl terminate "$UDID" "$BUNDLE" || true
+          if ! grep -Fq "SAVEGARAGE_BUNDLED_SHELL" simulator-report/runtime.log simulator-report/app-stdout.log; then
+            echo "::error::The original bundled theme did not render before starting the engine"
+            exit 1
+          fi
           if ! grep -Fq "SAVEGARAGE_UI_READY" simulator-report/runtime.log simulator-report/app-stdout.log; then
             echo "::error::Original Save Garage controls were not confirmed in WebKit"
             exit 1

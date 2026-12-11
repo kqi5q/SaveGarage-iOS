@@ -36,7 +36,10 @@ class GarageMobile(toga.App):
         self.port = None
         self.data = None
         self.log = toga.MultilineTextInput(readonly=True, style=toga.style.Pack(flex=1))
-        self.main_window.content = toga.Box(children=[self.status, self.log], style=toga.style.Pack(direction="column", flex=1))
+        self.retry_button.enabled = False
+        self.layout = toga.Box(children=[self.status, self.browser, self.retry_button],
+                               style=toga.style.Pack(direction="column", flex=1))
+        self.main_window.content = self.layout
         self.main_window.show()
 
     async def on_running(self, **kwargs):
@@ -44,11 +47,49 @@ class GarageMobile(toga.App):
             self.status.text = "Starting local engine…"
             self.data = Path(self.paths.data)
             self.token = secrets.token_urlsafe(32)
+            try:
+                await self.open_bundled_startup()
+            except Exception as exc:
+                print(f"SAVEGARAGE_BUNDLED_SHELL_ERROR: {type(exc).__name__}", flush=True)
             threading.Thread(target=self.engine, daemon=True).start()
             await self.wait_ready()
         except Exception:
-            self.status.text = "Build 13: initialization failed"
-            self.log.value = traceback.format_exc()
+            self.show_startup_error("Initialization failed", traceback.format_exc())
+
+    def show_startup_error(self, message, detail):
+        self.error_status = toga.Label(message)
+        self.log.value = detail
+        self.main_window.content = toga.Box(children=[self.error_status, self.log],
+                                           style=toga.style.Pack(direction="column", flex=1))
+
+    async def open_bundled_startup(self):
+        from rubicon.objc import ObjCClass
+
+        ui = Path(__file__).parent / "upstream" / "ui"
+        url = ObjCClass("NSURL")
+        self.browser._impl.native.loadFileURL_allowingReadAccessToURL_(
+            url.fileURLWithPath_(str(ui / "ios-startup.html")),
+            url.fileURLWithPath_isDirectory_(str(ui), True),
+        )
+        # Observe the original masthead and logo before starting the engine.
+        deadline = time.monotonic() + 8
+        while time.monotonic() < deadline:
+            await asyncio.sleep(0.15)
+            try:
+                visible = await asyncio.wait_for(self.browser.evaluate_javascript(
+                    """(() => {
+                        const logo = document.querySelector('#mast .brand img');
+                        const notice = document.querySelector('#ios-bundled-launch');
+                        return location.protocol === 'file:' && document.title === 'Save Garage' &&
+                            !!(logo?.naturalWidth && notice?.getClientRects().length &&
+                               [...document.styleSheets].some(s => s.href?.endsWith('/styles.css')));
+                    })()"""
+                ), timeout=0.7)
+            except (RuntimeError, TimeoutError):
+                continue
+            if visible and not self.ready and self.port is None:
+                print(f"SAVEGARAGE_BUNDLED_SHELL: {time.monotonic()-self.startup_started:.2f}s", flush=True)
+                return
 
     def engine(self):
         try:
@@ -148,21 +189,14 @@ class GarageMobile(toga.App):
         started = time.monotonic()
         while not self.ready:
             if self.error:
-                self.status.text = "Engine startup failed"
-                self.log.value = self.error
+                self.show_startup_error("Engine startup failed", self.error)
                 return
             self.status.text = self.stage
-            self.log.value = self.stage
             if time.monotonic()-started > 90:
-                self.status.text = "Engine startup timed out"
+                self.show_startup_error("Engine startup timed out", self.stage)
                 return
             await asyncio.sleep(0.5)
 
-        self.layout = toga.Box(
-            children=[self.status, self.browser, self.retry_button],
-            style=toga.style.Pack(direction="column", flex=1),
-        )
-        self.main_window.content = self.layout
         await self.retry_interface(None)
 
     def _install_startup_probe(self):
