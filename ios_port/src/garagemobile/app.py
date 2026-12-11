@@ -18,6 +18,8 @@ class GarageMobile(toga.App):
         self.browser.style.flex = 1
         self.engine_module = None
         self.loaded = False
+        self.last_ui_probe = None
+        self.startup_probe_installed = False
         self.retry_button = toga.Button('Retry original interface', on_press=self.retry_interface)
         self.error = None
         self.stage = "Preparing local engine"
@@ -76,6 +78,24 @@ class GarageMobile(toga.App):
                 protocol_version = "HTTP/1.1"
                 timeout = 10
 
+                def do_GET(self):
+                    if self.path.split("?", 1)[0] != "/api/state":
+                        return super().do_GET()
+                    try:
+                        return super().do_GET()
+                    except Exception as exc:
+                        print(f"SAVEGARAGE_STATE_ERROR: {type(exc).__name__}", flush=True)
+                        self.close_connection = True
+                        raise
+
+                def log_request(self, code="-", size="-"):
+                    # Status only: do not record headers/payloads, query strings or saves.
+                    if getattr(self, "path", "").split("?", 1)[0] == "/api/state":
+                        status = str(code)
+                        if status != getattr(type(self), "last_state_status", None):
+                            type(self).last_state_status = status
+                            print(f"SAVEGARAGE_STATE_HTTP: {status}", flush=True)
+
                 def end_headers(self):
                     if self.command != "GET" or self.path.startswith("/api/"):
                         self.send_header("Connection", "close")
@@ -110,6 +130,40 @@ class GarageMobile(toga.App):
         )
         self.main_window.content = self.layout
         await self.retry_interface(None)
+
+    def _install_startup_probe(self):
+        if self.startup_probe_installed:
+            return
+        from rubicon.objc import ObjCClass
+
+        source = r"""
+        (() => {
+            const errors = [];
+            Object.defineProperty(window, '__sgStartupErrors', {value: errors});
+            function record(error, file, line, column) {
+                if (errors.length >= 5) return;
+                const script = typeof file === 'string' ? file.split('/').pop().split('?')[0] : '';
+                const name = typeof error?.name === 'string' ? error.name : 'Error';
+                const msg = typeof error?.message === 'string' ? error.message : '';
+                // Only browser-generated diagnostics from known bundled scripts.
+                if (/^(app|i18n|platform-choice|xbox-download)\.js$/.test(script))
+                    errors.push({script, line, column, name, message: msg.slice(0, 140)});
+            }
+            window.addEventListener('error', e => record(e.error, e.filename, e.lineno, e.colno));
+            const errorLog = console.error;
+            console.error = (...args) => {
+                if (args[0] === 'State')
+                    record(args[1], 'app.js', 0, 0);
+                errorLog.apply(console, args);
+            };
+        })();
+        """
+        controller = self.browser._impl.native.configuration.userContentController
+        script = ObjCClass("WKUserScript").alloc().initWithSource_injectionTime_forMainFrameOnly_(
+            source, 0, True
+        )
+        controller.addUserScript_(script)
+        self.startup_probe_installed = True
 
     async def _set_initial_cookie(self, origin):
         # Use the same authenticated session as the desktop engine, but give
@@ -146,6 +200,7 @@ class GarageMobile(toga.App):
         origin = f"http://127.0.0.1:{self.port}/"
         try:
             await self._set_initial_cookie(origin)
+            self._install_startup_probe()
             self.browser.url = origin
             for _ in range(60):
                 await asyncio.sleep(2)
@@ -168,13 +223,22 @@ class GarageMobile(toga.App):
         # A finished WebKit navigation can still be an error page; look for a
         # visible control rendered by the original application's JavaScript.
         try:
-            return bool(await asyncio.wait_for(self.browser.evaluate_javascript(
-                """(() => {
-                    if (document.title !== 'Save Garage') return false;
-                    return Array.from(document.querySelectorAll('#main button, #main a, #main input'))
+            import json
+
+            snapshot = await asyncio.wait_for(self.browser.evaluate_javascript(
+                """JSON.stringify((() => {
+                    if (document.title !== 'Save Garage') return null;
+                    const rendered = Array.from(document.querySelectorAll('#main button, #main a, #main input'))
                         .some(el => el.getClientRects().length && getComputedStyle(el).visibility === 'visible');
-                })()"""
-            ), timeout=3))
+                    return {rendered, stage: document.readyState, errors: window.__sgStartupErrors || []};
+                })())"""
+            ), timeout=3)
+            if snapshot in (None, "null"):
+                return False
+            if snapshot != self.last_ui_probe:
+                self.last_ui_probe = snapshot
+                print("SAVEGARAGE_UI_PROBE: " + snapshot, flush=True)
+            return bool(json.loads(snapshot)["rendered"])
         except (RuntimeError, TimeoutError):
             return False
 
