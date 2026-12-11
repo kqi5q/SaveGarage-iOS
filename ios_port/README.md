@@ -6,8 +6,9 @@ The iOS app initially renders the original masthead and style from bundled files
 
 ## What has been verified
 
-- [One cold simulator run](https://github.com/kqi5q/SaveGarage-iOS/actions/runs/48734277065) rendered the bundled first screen in 3.97 seconds and reached the original controls in 9.87 seconds.
-- The simulator selected a synthetic decrypted story save, imported it, and opened the native “On My iPhone” Files export sheet with a byte-identical staged file. A second check edited the synthetic save through the original controls and verified that the staged export matched the expected edited bytes. The simulator test did not tap Save in the system sheet.
-- The cloud build runs representative offline engine tests with made-up saves. The Actions artifact named `GarageMobile-experimental-unsigned` is an unsigned build, not a signed, tested iPhone release.
+- GitHub Actions captures the branded startup screen, the original interactive editor, and the native Files picker. The app opens from its own bundle without an external web server; its interactive editor uses the session-bound loopback engine inside the app.
+- [Simulator check](https://github.com/kqi5q/SaveGarage-iOS/actions/runs/48790476892): imported a synthetic decrypted story save, changed its cash from 500 to 750 using the original editor, then tapped the system Save button. A new file in the simulator’s local Files storage matched the expected edited bytes.
+- The cloud build also runs representative offline engine tests, including clothing, hair, cash, garage edits, activity unlocks, and checklist tools, with synthetic data. These engine tests do not verify each tool through its iPhone UI.
+- `GarageMobile-experimental-unsigned` is an unsigned test build, not a verified release for a physical iPhone.
 
 No physical iPhone or PS5 has been tested. PS5 discovery, pairing, transfers, online services, encrypted-save operations, and LiveContainer compatibility aren't covered by these simulator results. Don't test with valuable saves; use a disposable fixture.
