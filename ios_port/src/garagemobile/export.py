@@ -30,7 +30,7 @@ def stage_export(engine, selection, folder):
 
 class NativeExport:
     def __init__(self, app):
-        from rubicon.objc import ObjCClass, ObjCProtocol, objc_method, py_from_ns
+        from rubicon.objc import ObjCClass, objc_method, py_from_ns
 
         self.app = app
         self.loop = asyncio.get_running_loop()
@@ -38,7 +38,9 @@ class NativeExport:
         self.picker = None
         owner = self
 
-        class GarageExportMessageHandler(ObjCClass("NSObject"), protocols=[ObjCProtocol("WKScriptMessageHandler")]):
+        # UIKit/WebKit use selector checks for these callbacks. Do not require
+        # runtime registration of optional Objective-C protocol metadata.
+        class GarageExportMessageHandler(ObjCClass("NSObject")):
             @objc_method
             def userContentController_didReceiveScriptMessage_(self, controller, message) -> None:
                 frame = message.frameInfo
@@ -51,7 +53,7 @@ class NativeExport:
                 if isinstance(selection, str) and re.fullmatch(r"[0-9a-f]{24}", selection):
                     owner.loop.call_soon_threadsafe(owner.begin, selection)
 
-        class GarageExportPickerDelegate(ObjCClass("NSObject"), protocols=[ObjCProtocol("UIDocumentPickerDelegate")]):
+        class GarageExportPickerDelegate(ObjCClass("NSObject")):
             @objc_method
             def documentPicker_didPickDocumentsAtURLs_(self, controller, urls) -> None:
                 owner.finish()

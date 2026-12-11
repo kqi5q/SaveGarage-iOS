@@ -70,7 +70,9 @@ jobs:
 
       - name: Generate Xcode project
         working-directory: ios_port
-        run: briefcase create iOS --no-input
+        run: |
+          briefcase create iOS --no-input
+          python tools/patch_xcode_launcher.py build/garagemobile/ios/xcode
       - name: Build unsigned device application
         working-directory: ios_port
         run: |

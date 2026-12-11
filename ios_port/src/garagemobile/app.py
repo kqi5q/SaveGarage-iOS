@@ -20,6 +20,7 @@ class GarageMobile(toga.App):
         # WebKit cancels timed-out requests; an unwritable socket must raise
         # BrokenPipeError, not kill the entire application.
         signal.signal(signal.SIGPIPE, signal.SIG_IGN)
+        self.startup_started = time.monotonic()
         self.main_window = toga.MainWindow(title=self.formal_name)
         self.browser = toga.WebView()
         self.status = toga.Label("Starting Save Garage…")
@@ -240,7 +241,9 @@ class GarageMobile(toga.App):
 
                     self.native_export = NativeExport(self)
                 except Exception as exc:
-                    print(f"SAVEGARAGE_NATIVE_EXPORT_SETUP_ERROR: {type(exc).__name__}", flush=True)
+                    frame = traceback.extract_tb(exc.__traceback__)[-1]
+                    print(f"SAVEGARAGE_NATIVE_EXPORT_SETUP_ERROR: {type(exc).__name__} "
+                          f"at {Path(frame.filename).name}:{frame.lineno}", flush=True)
             self.browser.url = origin
             deadline = time.monotonic() + 360
             while time.monotonic() < deadline:
@@ -248,7 +251,7 @@ class GarageMobile(toga.App):
                 if await self.interface_visible():
                     self.loaded = True
                     # Keep the native view tree intact while confirming startup.
-                    print("SAVEGARAGE_UI_READY", flush=True)
+                    print(f"SAVEGARAGE_UI_READY: {time.monotonic() - self.startup_started:.2f}s", flush=True)
                     self.status.text = "Save Garage is ready"
                     smoke = Path(__file__).parent / "simulator_ui.js"
                     if smoke.is_file():
