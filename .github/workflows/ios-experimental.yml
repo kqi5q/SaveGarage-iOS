@@ -26,7 +26,7 @@ jobs:
         with:
           python-version: '3.13'
       - name: Install build tools
-        run: python -m pip install 'briefcase>=0.3.25,<0.4'
+        run: python -m pip install 'briefcase==0.3.26'
       - name: Bundle original source
         run: |
           mkdir -p ios_port/src/garagemobile/upstream
@@ -80,6 +80,11 @@ jobs:
 
       - name: Generate Xcode project
         working-directory: ios_port
+        timeout-minutes: 10
+        # BeeWare's iOS wheel index can respond more slowly than pip's
+        # default 15 seconds; keep the version and trusted index unchanged.
+        env:
+          PIP_TIMEOUT: '45'
         run: |
           briefcase create iOS --no-input
           python tools/patch_xcode_launcher.py build/garagemobile/ios/xcode
