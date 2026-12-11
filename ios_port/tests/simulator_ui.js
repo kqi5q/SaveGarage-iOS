@@ -34,21 +34,6 @@ JSON.stringify((() => {
             if (checks.fixtureSelected) {
                 window.__sgFixtureRoundTrip = {imported: false, exportStarted: false, exported: null};
                 const result = window.__sgFixtureRoundTrip;
-                const click = HTMLAnchorElement.prototype.click;
-                let timeout;
-                HTMLAnchorElement.prototype.click = function (...args) {
-                    if (result.exportStarted && this.download === 'SARC0005' && this.href.startsWith('blob:')) {
-                        HTMLAnchorElement.prototype.click = click;
-                        clearTimeout(timeout);
-                        // Check the exact downloadable bytes without opening the native save dialog.
-                        fetch(this.href).then(res => res.arrayBuffer()).then(buffer => {
-                            const data = new Uint8Array(buffer);
-                            result.exported = data.length === bytes.length && data.every((v, i) => v === bytes[i]);
-                        }, () => { result.exported = false; });
-                        return;
-                    }
-                    return click.apply(this, args);
-                };
                 const locate = setInterval(() => {
                     const button = q('#main [data-act="local-export"]:not(:disabled)');
                     if (!visible(button)) return;
@@ -57,10 +42,9 @@ JSON.stringify((() => {
                     result.exportStarted = true;
                     button.click();
                 }, 500);
-                timeout = setTimeout(() => {
+                setTimeout(() => {
                     clearInterval(locate);
-                    HTMLAnchorElement.prototype.click = click;
-                    result.exported = false;
+                    if (result.exported === null) result.exported = false;
                 }, 150000);
                 fileInput.dispatchEvent(new Event('change', {bubbles: true}));
             }

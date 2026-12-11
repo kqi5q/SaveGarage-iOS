@@ -234,6 +234,13 @@ class GarageMobile(toga.App):
         try:
             await self._set_initial_cookie(origin)
             self._install_startup_probe()
+            if not hasattr(self, "native_export"):
+                try:
+                    from .export import NativeExport
+
+                    self.native_export = NativeExport(self)
+                except Exception as exc:
+                    print(f"SAVEGARAGE_NATIVE_EXPORT_SETUP_ERROR: {type(exc).__name__}", flush=True)
             self.browser.url = origin
             deadline = time.monotonic() + 360
             while time.monotonic() < deadline:

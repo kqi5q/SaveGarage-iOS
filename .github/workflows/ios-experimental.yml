@@ -2,7 +2,7 @@ name: Experimental iOS IPA
 on:
   push:
     branches: [ios-native]
-    paths: ['ios_port/**', '.github/workflows/ios-experimental.yml']
+    paths: ['ios_port/**', 'ui/app.js', '.github/workflows/ios-experimental.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -22,6 +22,7 @@ jobs:
           mkdir -p ios_port/src/garagemobile/upstream
           cp -R engine ui vendor assets ios_port/src/garagemobile/upstream/
           cp LICENSE NOTICE CREDITS.md ios_port/src/garagemobile/upstream/
+          python ios_port/tools/patch_ui.py ios_port/src/garagemobile/upstream/ui/app.js
       - name: Validate Python syntax and original engine HTTP
         working-directory: ios_port
         run: |
@@ -174,7 +175,7 @@ jobs:
             exit 1
           fi
           if ! grep -Fq "SAVEGARAGE_FIXTURE_ROUNDTRIP_OK" simulator-report/runtime.log simulator-report/app-stdout.log; then
-            echo "::error::Synthetic save did not round-trip through the app interface"
+            echo "::error::Synthetic save did not round-trip to the native Files picker"
             exit 1
           fi
       - uses: actions/upload-artifact@v4
