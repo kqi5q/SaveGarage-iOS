@@ -78,6 +78,9 @@ jobs:
           python -m pip install pytest
           python -m pytest -q tests/test_consumables.py tests/test_completion_100.py tests/test_clothing_unlock.py tests/test_garage_plates.py tests/test_garage_mods.py tests/test_checklist_items.py tests/test_jsav_padding.py
 
+      - name: Verify native export staging with synthetic files
+        run: PYTHONPATH=ios_port/src python -m unittest discover -s ios_port/tests -p test_native_export.py -v
+
       - name: Generate Xcode project
         working-directory: ios_port
         timeout-minutes: 10
