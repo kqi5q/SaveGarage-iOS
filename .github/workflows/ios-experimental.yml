@@ -18,7 +18,9 @@ permissions:
   contents: read
 jobs:
   build:
-    runs-on: macos-15
+    # GitHub repeatedly failed to allocate ARM runners. Simulator tests can
+    # run on Intel; the generic iphoneos build below still targets arm64.
+    runs-on: macos-15-intel
     timeout-minutes: 50
     steps:
       - uses: actions/checkout@v4
@@ -103,6 +105,8 @@ jobs:
           xcodebuild -project "$PROJECT" -scheme "$SCHEME" -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath "$PWD/derived" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=- EXPANDED_CODE_SIGN_IDENTITY=- build
           APP=$(find derived/Build/Products/Release-iphoneos -maxdepth 1 -name '*.app' -type d -print -quit)
           test -n "$APP"
+          EXEC=$(/usr/libexec/PlistBuddy -c 'Print CFBundleExecutable' "$APP/Info.plist")
+          test "$(xcrun lipo -archs "$APP/$EXEC")" = "arm64"
           # Limit the HTTP exception to the embedded loopback server.
           python - "$APP/Info.plist" <<'PY'
           import plistlib, sys
