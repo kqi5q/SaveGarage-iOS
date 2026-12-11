@@ -128,7 +128,8 @@ jobs:
           xcrun simctl boot "$UDID" || true
           xcrun simctl bootstatus "$UDID" -b
           xcrun simctl install "$UDID" "$APP"
-          xcrun simctl launch "$UDID" "$BUNDLE" | tee simulator-report/launch.txt
+          touch simulator-report/launch-start
+          xcrun simctl launch --stdout="$PWD/simulator-report/app-stdout.log" --stderr="$PWD/simulator-report/app-stderr.log" "$UDID" "$BUNDLE" | tee simulator-report/launch.txt
           # Allow the cold simulator to finish loading the bundled JS and CSS.
           for SEC in 10 40 110; do
             sleep "$SEC"
@@ -145,8 +146,15 @@ jobs:
               except subprocess.TimeoutExpired:
                   log.write("\nSimulator log collection exceeded 90 seconds.\n")
           PY
+          for DIR in "$HOME/Library/Logs/DiagnosticReports" "$HOME/Library/Developer/CoreSimulator/Devices/$UDID/data/Library/Logs/CrashReporter"; do
+            if [ -d "$DIR" ]; then
+              find "$DIR" -maxdepth 2 -type f -newer simulator-report/launch-start \
+                \( -iname 'Garage*Mobile*.ips' -o -iname 'garagemobile*.crash' \) \
+                -exec cp {} simulator-report/ \;
+            fi
+          done
           xcrun simctl terminate "$UDID" "$BUNDLE" || true
-          if ! grep -Fq "SAVEGARAGE_UI_READY" simulator-report/runtime.log; then
+          if ! grep -Fq "SAVEGARAGE_UI_READY" simulator-report/runtime.log simulator-report/app-stdout.log; then
             echo "::error::Original Save Garage controls were not confirmed in WebKit"
             exit 1
           fi

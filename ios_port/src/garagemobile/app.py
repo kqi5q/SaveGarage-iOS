@@ -206,9 +206,9 @@ class GarageMobile(toga.App):
                 await asyncio.sleep(2)
                 if await self.interface_visible():
                     self.loaded = True
-                    self.layout.remove(self.status)
-                    self.layout.remove(self.retry_button)
+                    # Keep the native view tree intact while confirming startup.
                     print("SAVEGARAGE_UI_READY", flush=True)
+                    self.status.text = "Save Garage is ready"
                     return
             if not self.loaded:
                 self.status.text = "Interface didn’t finish loading."

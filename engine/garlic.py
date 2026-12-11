@@ -736,6 +736,25 @@ class Garlic:
         except ValueError:                      # only the status and type: a page from a proxy can quote this computer's address
             raise GarlicError('bad response: HTTP %d, %s' % (status, headers.get('content-type', 'no content type')[:40]))
 
+    def _reachable_ios(self):
+        """Check the service over HTTPS without spawning the desktop curl executable."""
+        from urllib.error import HTTPError, URLError
+
+        proxies = {"http": self.proxy, "https": self.proxy} if self.proxy else {}
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler(proxies))
+        req = urllib.request.Request(self.server.rstrip("/") + "/", headers={"User-Agent": self.user_agent})
+        try:
+            with opener.open(req, timeout=10) as response:
+                return response.status == 200
+        except HTTPError as error:
+            with error:
+                if error.code == 429:
+                    self._note_limit(retry_after(error.headers.get("Retry-After")))
+                    return True
+            return False
+        except (OSError, URLError, ValueError):
+            return False
+
     def reachable(self):
         """Whether GarlicSaves answers at all, for key_service_check and backend_reachable: a direct GET of its home
         page, with no worker key, no job and no key request. True when it answers 200, and also when it answers 429: a
@@ -743,6 +762,8 @@ class Garlic:
         read as unreachable. A 429 here is recorded as the rate limit GarlicSaves announced (_note_limit, honouring its
         Retry-After), so the key service then reads busy with the wait left, not unreachable. Any other answer, or none
         at all (no connection, a timeout, a 5xx), is not reachable."""
+        if sys.platform == "ios":
+            return self._reachable_ios()
         try:
             cmd = [self.curl, '-q', '-sS', '-m', '10', '-o', os.devnull, '-D', '-', '-w', r'\n%{http_code}', '-A', self.user_agent]
             if self.proxy:
