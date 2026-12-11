@@ -11,4 +11,6 @@ The iOS app initially renders the original masthead and style from bundled files
 - The cloud build also runs representative offline engine tests, including clothing, hair, cash, garage edits, activity unlocks, and checklist tools, with synthetic data. These engine tests do not verify each tool through its iPhone UI.
 - `GarageMobile-experimental-unsigned` is an unsigned test build, not a verified release for a physical iPhone.
 
-No physical iPhone or PS5 has been tested. PS5 discovery, pairing, transfers, online services, encrypted-save operations, and LiveContainer compatibility aren't covered by these simulator results. Don't test with valuable saves; use a disposable fixture.
+- [Simulator reopen check](https://github.com/kqi5q/SaveGarage-iOS/actions/runs/48835539187/attempts/2): reopened the exported extensionless story file through the native iOS picker and confirmed the edited amount in the original Money tool. This export is one decrypted slot file, not a complete transfer package. Compatibility with GarlicTransfer iOS 0.4.100 (112) has not been tested.
+
+A pilot opened on a physical iPhone via SideStore. The later account-test build also opened on the owner's iPhone, but Find my PS5 produced an error. Real account approval, editing and Files operations on physical hardware, PS5 discovery, pairing and both transfer directions, encrypted-save operations, and LiveContainer compatibility remain unverified. The [verification checklist](VERIFICATION.md) separates these results. Don't test with valuable saves; use a disposable fixture.
