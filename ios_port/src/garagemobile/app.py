@@ -73,7 +73,10 @@ class GarageMobile(toga.App):
             url.fileURLWithPath_isDirectory_(str(ui), True),
         )
         # Observe the original masthead and logo before starting the engine.
-        deadline = time.monotonic() + 8
+        # Slow simulator hosts may need extra time to start WebKit. Do not
+        # make the production app wait longer if its bundled page fails.
+        test_capture = self.simulator_capture_directory() is not None
+        deadline = time.monotonic() + (55 if test_capture else 8)
         while time.monotonic() < deadline:
             await asyncio.sleep(0.15)
             try:
@@ -85,7 +88,7 @@ class GarageMobile(toga.App):
                             !!(logo?.naturalWidth && notice?.getClientRects().length &&
                                [...document.styleSheets].some(s => s.href?.endsWith('/styles.css')));
                     })()"""
-                ), timeout=0.7)
+                ), timeout=3 if test_capture else 0.7)
             except (RuntimeError, TimeoutError):
                 continue
             if visible and not self.ready and self.port is None:
@@ -306,17 +309,22 @@ class GarageMobile(toga.App):
             if not self.loaded:
                 self.retry_button.style.display = "pack"
 
-    async def simulator_checkpoint(self, phase):
-        # Only the simulator CI bundle contains the test script. The runner
-        # takes a framebuffer screenshot before allowing the app to advance.
-        if not Path(__file__).with_name("simulator_ui.js").is_file():
-            return
+    @staticmethod
+    def simulator_capture_directory():
         directory = os.environ.get("SAVEGARAGE_SIM_CAPTURE_DIR")
-        if not directory:
+        if directory and Path(__file__).with_name("simulator_ui.js").is_file():
+            return Path(directory)
+        return None
+
+    async def simulator_checkpoint(self, phase):
+        # The runner takes a screenshot before allowing the simulator to advance.
+        root = self.simulator_capture_directory()
+        if root is None:
             return
-        root = Path(directory)
         try:
-            (root / f"{phase}.ready").touch()
+            (root / f"{phase}.ready").write_text(
+                f"{time.monotonic()-self.startup_started:.2f} seconds\n", encoding="utf-8"
+            )
             deadline = time.monotonic() + 20
             while not (root / f"{phase}.captured").exists():
                 if time.monotonic() >= deadline:

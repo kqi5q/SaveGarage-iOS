@@ -169,19 +169,20 @@ jobs:
             xcrun simctl launch --stdout="$PWD/simulator-report/app-stdout.log" --stderr="$PWD/simulator-report/app-stderr.log" "$UDID" "$BUNDLE" | tee simulator-report/launch.txt
           capture() {
             local phase="$1" deadline=$((SECONDS + $2))
-            while [ ! -f "$CAPTURE_DIR/$phase.ready" ]; do
+            while [ ! -s "$CAPTURE_DIR/$phase.ready" ]; do
               if [ "$SECONDS" -ge "$deadline" ]; then
                 echo "::warning::Simulator did not reach $phase"
                 return 1
               fi
               sleep 0.25
             done
+            cp "$CAPTURE_DIR/$phase.ready" "simulator-report/$phase.ready"
             local result=0
             xcrun simctl io "$UDID" screenshot "simulator-report/$phase.png" || result=$?
             touch "$CAPTURE_DIR/$phase.captured"
             return "$result"
           }
-          if ! { capture bundled-startup 35 && capture original-editor 370 && capture files-export 200; }; then
+          if ! { capture bundled-startup 85 && capture original-editor 495 && capture files-export 215; }; then
             xcrun simctl io "$UDID" screenshot simulator-report/failure-state.png || true
           fi
           python - "$UDID" <<'PY'
@@ -203,25 +204,12 @@ jobs:
             fi
           done
           xcrun simctl terminate "$UDID" "$BUNDLE" || true
-          if ! grep -Fq "SAVEGARAGE_BUNDLED_SHELL" simulator-report/runtime.log simulator-report/app-stdout.log; then
-            echo "::error::The original bundled theme did not render before starting the engine"
-            exit 1
-          fi
-          if ! grep -Fq "SAVEGARAGE_UI_READY" simulator-report/runtime.log simulator-report/app-stdout.log; then
-            echo "::error::Original Save Garage controls were not confirmed in WebKit"
-            exit 1
-          fi
-          if ! grep -Fxq "SAVEGARAGE_UI_SMOKE_OK" simulator-report/app-stdout.log && ! grep -Fq "SAVEGARAGE_UI_SMOKE_OK" simulator-report/runtime.log; then
-            echo "::error::Original search and file picker did not pass interaction checks"
-            exit 1
-          fi
-          if ! grep -Fq "SAVEGARAGE_FIXTURE_ROUNDTRIP_OK" simulator-report/runtime.log simulator-report/app-stdout.log; then
-            echo "::error::Synthetic edit was not saved and exported to the native Files picker"
-            exit 1
-          fi
+          # A screenshot alone proves no assertion. Each marker is written by
+          # the app only after the relevant DOM checks or synthetic export pass.
+          # Unified log collection is supplementary and may time out on Intel.
           for PHASE in bundled-startup original-editor files-export; do
-            if [ ! -s "simulator-report/$PHASE.png" ]; then
-              echo "::error::Simulator screenshot missing: $PHASE"
+            if [ ! -s "simulator-report/$PHASE.ready" ] || [ ! -s "simulator-report/$PHASE.png" ]; then
+              echo "::error::Simulator did not verify and capture $PHASE"
               exit 1
             fi
           done
