@@ -35,6 +35,8 @@ jobs:
           cp -R engine ui vendor assets ios_port/src/garagemobile/upstream/
           cp LICENSE NOTICE CREDITS.md ios_port/src/garagemobile/upstream/
           python ios_port/tools/patch_ui.py ios_port/src/garagemobile/upstream/ui/app.js
+      - name: Verify local save transport drops and selection safety
+        run: node ios_port/tests/save_transport.test.cjs
       - name: Validate Python syntax and original engine HTTP
         working-directory: ios_port
         run: |

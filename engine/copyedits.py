@@ -166,7 +166,7 @@ def _guns(dst, choice, skipped):
     copied = filter_bucket(choice.get('copy'), 'copyable', 'Copied guns (%s)', 'not_in_save')
     verified = filter_bucket(choice, 'offered', 'Guns (%s)', 'not_offered')
     exp = filter_bucket(choice.get('experimental'), 'experimental', 'Experimental guns (%s)', 'not_offered')
-    legend = filter_bucket(choice.get('legendary'), 'legendary', 'Legendary weapons (%s)', 'not_offered')
+    legend = filter_bucket(choice.get('legendary'), 'legendary', 'Standout weapons (%s)', 'not_offered')   # 1.57.0: one list (#271)
     out.update(verified)
     if legend:
         out['legendary'] = legend
@@ -205,7 +205,9 @@ def _items(dst, choice, skipped):
 
 def _consumables(dst, choice, skipped):
     """A consumables choice as that save can take it: per character, the consumables it has fewer of than the most there
-    ('all' as those ids); the ones it carries in full are dropped, as consumables.py would leave them."""
+    ('all' as those ids); the ones it carries in full are dropped, as consumables.py would leave them. An exact count
+    ({id: count | 'max'}, 1.58.x) is kept where that save holds another count of it, and dropped where it holds that
+    many already."""
     if not choice:
         return {}
     import consumables
@@ -220,6 +222,18 @@ def _consumables(dst, choice, skipped):
         if c['problem']:
             skipped.append({'part': 'consumables', 'label': 'Consumables (%s)' % c['name'], 'why': c['problem']})
             continue
+        if isinstance(want, dict):
+            wish = {str(k).lower().replace('0x', ''): v for k, v in want.items()}
+            keep = {}
+            for x in c['consumables']:
+                v = wish.get(x['id'])
+                if v == 'max' and x['state'] in ('add', 'raise'):
+                    keep[x['id']] = 'max'
+                elif isinstance(v, int) and not isinstance(v, bool) and 0 <= v <= x['max'] and v != x['value']:
+                    keep[x['id']] = v
+            if keep:
+                out[c['key']] = keep
+            continue
         ids = None if want == 'all' else {str(x).lower().replace('0x', '') for x in want} if isinstance(want, list) else set()
         keep = [x['id'] for x in c['consumables'] if x['state'] in ('add', 'raise') and (ids is None or x['id'] in ids)]
         if keep:
@@ -229,7 +243,8 @@ def _consumables(dst, choice, skipped):
 
 def _missing_ammo(dst, choice, skipped):
     """A missingAmmo choice as that save can take it: per character, the ordinary ammo types it doesn't carry yet
-    ('all' as those ids); types already carried there are dropped, as ammo.py would leave them."""
+    ('all' as those ids, less the non-lethal ones, which ammo.py's 'all' leaves out too); types already carried there
+    are dropped, as ammo.py would leave them."""
     if not choice:
         return {}
     import ammo as ammo_add
@@ -245,7 +260,7 @@ def _missing_ammo(dst, choice, skipped):
             skipped.append({'part': 'missingAmmo', 'label': 'Missing ammo (%s)' % c['name'], 'why': c['problem']})
             continue
         ids = None if want == 'all' else {str(x).lower().replace('0x', '') for x in want} if isinstance(want, list) else set()
-        keep = [x['id'] for x in c['missing'] if ids is None or x['id'] in ids]
+        keep = [x['id'] for x in c['missing'] if (ids is None and not x.get('nonLethal')) or (ids is not None and x['id'] in ids)]
         if keep:
             out[c['key']] = keep
     return out
@@ -313,7 +328,8 @@ def _garage(dst, choice, skipped):
     if adds:
         out['add'] = adds
     if give:
-        out['properties'] = dict(choice.get('properties') or {}, give=give)
+        # a garage removal (garage.py REMOVING A GARAGE) is one save's own: it is never copied
+        out['properties'] = dict({k: x for k, x in (choice.get('properties') or {}).items() if k != 'remove'}, give=give)
     # the tracker removal (garage.py TRACKER REMOVAL) goes to a save it can still be written to: not one with Randy's
     # mission done, the values in already, or no showroom contact yet. The red-tag repair (untag) and the tracker
     # removal of one car (untrack) and the mods of a parked car (mods) name one save's own cars by record id, so like
@@ -460,7 +476,7 @@ def count(edits):
         n += sum(len(v) for v in (g.get(sub) or {}).values() if isinstance(v, list))
     n += len(g.get('standout')) if isinstance(g.get('standout'), list) else 0
     n += len((edits.get('items') or {}).get('add') or [])
-    n += sum(len(v) for v in (edits.get('consumables') or {}).values() if isinstance(v, list))
+    n += sum(len(v) for v in (edits.get('consumables') or {}).values() if isinstance(v, (list, dict)))   # [ids], or {id: count | 'max'}
     n += sum(len(v) for v in (edits.get('missingAmmo') or {}).values() if isinstance(v, list))
     n += sum(len(v) if isinstance(v, list) else                                                         # [ids] | 'all', or
              (len(v.get('add')) if isinstance(v.get('add'), list) else 0) + len(v.get('clear') or [])   # {'add': [ids] | 'all', 'clear': [...]}

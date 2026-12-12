@@ -26,11 +26,12 @@ class AccountStateTests(unittest.TestCase):
             G=garlic.Garlic(proxy=""), SIGNIN=dict(app.SIGNIN),
             JOB={"status": "idle"},
         ))
+        self.enterContext(patch.object(app, "account_check"))
         self.stop = threading.Event()
         app.SIGNIN.update(run=1, status="starting", stop=self.stop, code=None, link=None, until=None)
 
     def test_approved_session_can_reload_and_sign_out(self):
-        def approve(on_code, stop):
+        def approve(on_code, stop, **kwargs):
             on_code("TEST-CODE", "https://garlicsaves.com/device", 90)
             self.assertEqual(app.garlic_state()["signin"]["status"], "waiting")
             return dict(self.approved)
@@ -55,7 +56,7 @@ class AccountStateTests(unittest.TestCase):
         self.assertEqual(app.garlic_state()["signin"]["status"], "idle")
 
     def test_cancel_does_not_store_late_approval(self):
-        def approve_late(on_code, stop):
+        def approve_late(on_code, stop, **kwargs):
             app.signin_cancel()
             return dict(self.approved)
 

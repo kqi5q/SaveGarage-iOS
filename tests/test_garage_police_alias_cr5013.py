@@ -27,6 +27,7 @@ import test_garage_upgrades as tu
 import featurelib as fl
 import garage
 import money
+import nodescript  # noqa: E402  node scripts from a file, not -e (GitHub #280)
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 M32 = 0xffffffff
@@ -84,9 +85,10 @@ class PoliceRowIsTheTestedAdd(unittest.TestCase):
     def test_the_row_rebuilds_the_ps5_tested_saves_byte_for_byte(self):
         # with the trackers written (WRITE_TRACKERS, what 1.45.0 to 1.49.0 wrote) the row rebuilds the tested saves byte
         # for byte; since 1.50.0 it writes that tested car less exactly its tracker (TRACKERS; test_garage_trackers.py
-        # checks it is the tested save with "untrack" applied)
+        # checks it is the tested save with "untrack" applied). Since 1.59.1 a police look has its model's trunk row
+        # (POLICE TRUNKS), which the tested '19 Buffalo had not: with that size left out it is the tested save
         s2, s3, s4 = (open(PS5TEST + 'step%d.jsav' % i, 'rb').read() for i in (2, 3, 4))
-        with mock.patch.object(garage, 'WRITE_TRACKERS', True):
+        with mock.patch.object(garage, 'WRITE_TRACKERS', True), mock.patch.dict(garage.MODELS[BUFFALO6], {'trunk': None}):
             for base, want, mh, spot in ((s2, s3, TEMPESTA, '01c675fb:0'), (s3, s4, BUFFALO6, '01c675fb:1')):
                 out, _ = garage.apply(base, {'add': [{'model': '%08x' % mh, 'spot': spot, 'record': 'donor', 'police': True}]})
                 self.assertEqual(out, want, '%08x' % mh)
@@ -192,7 +194,7 @@ S.ga.replaceFor = {file: 'F', spot: 'p:0', ident: '00001001'};
 gaReplacePick('F', '16186345', true); out.noLook = gaEdit(g).replace;
 console.log(JSON.stringify(out));
 """
-        r = subprocess.run(['node', '-e', script], capture_output=True, text=True, timeout=60)
+        r = nodescript.run(['node', '-e', script], capture_output=True, text=True, timeout=60)
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(json.loads(r.stdout), {
             'police': [{'key': '00001001', 'model': '36f2d2cf', 'police': True}], 'label': "Police '19 Buffalo",

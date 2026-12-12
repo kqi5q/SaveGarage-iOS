@@ -27,6 +27,40 @@ if script.count(connect_hook) != 1:
     raise SystemExit("The upstream Connect action hook changed; check the iOS integration.")
 script = script.replace(connect_hook, connect_hook + connect_guard, 1)
 
+# Check the embedded engine before a local write. A foregrounded WKWebView
+# may need a fresh connection. Retry only the read, never the save itself:
+# a response can be lost after the save job has already started.
+save_hook = "    return api(path, body).then(() => api('/api/state')"
+save_prefix = """    const sendSave = async () => {
+      if (path === '/api/patch' && S.state?.localEdit && body.selectionId) {
+        let live = false;
+        for (let attempt = 0; attempt < 3; attempt++) {
+          try {
+            const response = await fetch('/api/state?iosSaveCheck=' + Date.now() + '-' + attempt, {
+              cache: 'no-store', signal: AbortSignal.timeout(1800),
+            });
+            if (response.ok) {
+              const state = await response.json();
+              if (state.selectionId !== body.selectionId) {
+                throw Object.assign(new Error('The local save selection changed.'), {code: 'selection_changed'});
+              }
+              live = true;
+              break;
+            }
+          } catch (error) {
+            if (error?.code === 'selection_changed') throw error;
+          }
+          if (attempt < 2) await new Promise(resolve => setTimeout(resolve, 250));
+        }
+        if (!live) throw new Error('The local iPhone engine did not respond. No save request was sent.');
+      }
+      return api(path, body);
+    };
+    return sendSave().then(() => api('/api/state')"""
+if script.count(save_hook) != 1:
+    raise SystemExit("The upstream Save edits hook changed; check the iOS integration.")
+script = script.replace(save_hook, save_prefix, 1)
+
 target.write_text(script.replace(needle, shim + needle, 1), encoding="utf-8")
 
 # Render the original branded header and theme even before Python imports the engine.

@@ -14,3 +14,11 @@ Use disposable synthetic story saves and a clean simulator. Passing the build do
 | PS5 discovery | The account-test IPA launched on a physical iPhone, but the user reported an internal error on Find my PS5. Automatic discovery and manual address entry call the desktop helper; a successful iOS discovery has not been demonstrated. |
 | PS5 pairing | Not verified. Finding an address or reaching a device would not establish pairing. |
 | Download from PS5 / upload to PS5 | Neither direction was verified on hardware. Local iOS Files import/export is separate. Do not assume the resulting file is interchangeable with another transfer app. |
+
+## 1.59.1 candidate — local save recovery
+
+- Baseline: the successful `ios-native` build at `434cfaa2`. The iOS Files bridge and original editor are retained. The upgrade does not include changes to the vendored console-transfer helpers.
+- Reported on physical iPhone with 1.56.0: `request_failed / Load failed` while saving. The UI sends that request to the embedded engine over loopback. A lost fetch response does not establish whether the write ran, why the connection failed, or whether an internet service was down.
+- The iOS bundle makes a fresh, bounded read-only health/selection check before sending a local save. It does not replay a write after a lost response. The transport tests inject both transient and persistent read failures and a lost write response.
+- A simulator pass on this candidate is required for local editing, system Files export, and reopen. The exact physical-device failure and service status at the time of the report remain unverified.
+- GarlicTransfer iOS 0.4.100 (112) rejects the standalone decrypted slot produced by Files export for encryption import. That output is not a complete transfer package; no edited PS5 upload has been verified.
