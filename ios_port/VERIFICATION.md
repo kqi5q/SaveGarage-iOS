@@ -22,3 +22,10 @@ Use disposable synthetic story saves and a clean simulator. Passing the build do
 - The iOS bundle makes a fresh, bounded read-only health/selection check before sending a local save. It does not replay a write after a lost response. The transport tests inject both transient and persistent read failures and a lost write response.
 - A simulator pass on this candidate is required for local editing, system Files export, and reopen. The exact physical-device failure and service status at the time of the report remain unverified.
 - GarlicTransfer iOS 0.4.100 (112) rejects the standalone decrypted slot produced by Files export for encryption import. That output is not a complete transfer package; no edited PS5 upload has been verified.
+
+## 1.59.3 candidate — upstream update
+
+- Base: the iOS 1.59.1 candidate at `d6630d2`, which [passed its simulator Files round trip](https://github.com/kqi5q/SaveGarage-iOS/actions/runs/48903405818).
+- Apply the official 1.59.1 → 1.59.3 delta without changing the iOS bridge or vendored console helpers. The 1.59.3 service-response fix does not establish a cause for the separate local iOS save error.
+- Re-run local save transport, export staging, mocked sign-in including an unavailable-service response, and the native simulator Files save and reopen before releasing this version.
+- Live account checks, physical iPhone checks, and compatibility with GarlicTransfer's import are separate from the simulator. The existing local export is still a standalone decrypted slot.

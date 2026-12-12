@@ -1,7 +1,7 @@
 [tool.briefcase]
 project_name = "Garage Mobile"
 bundle = "io.github.kqi5q"
-version = "1.59.1"
+version = "1.59.3"
 url = "https://github.com/kqi5q/SaveGarage-iOS"
 license = {file = "../LICENSE"}
 author = "Save Garage contributors"

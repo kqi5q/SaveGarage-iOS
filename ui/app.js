@@ -1083,7 +1083,9 @@
   // never on a timer when nothing waits: about a thousand people run Save Garage at once. The engine keeps an answer 30 s
   // and backs off after a failure; the page asks at most every GS_EVERY, and for an error card left open no longer than
   // GS_ERROR_FOR. With no answer (offline, an older engine, the stats failing) every card and line is exactly as before.
-  // GarlicSaves' paid queue is never named or counted here, and nothing here links anywhere.
+  // GarlicSaves' paid queue is never counted here, and nothing here links anywhere or offers it. 1.60.0 (GitHub #344): for
+  // an account GarlicSaves says has Priority (state.garlic.priority, gsPrio), the free queue is never given as the reason:
+  // its jobs don't wait on it. Those words are only ever shown to such an account.
   const GS = {data: null, at: 0, busy: false, since: 0, seen: 0};
   const GS_EVERY = 30000, GS_ERROR_FOR = 600000, GS_FRESH = 120;     // ms, ms, s: an answer older than GS_FRESH isn't "right now"
   // the cards GarlicSaves' state explains: no answer, a server error, busy, its queue, a sign-in's limit
@@ -1102,16 +1104,20 @@
   // the latest answer while it is fresh, else null
   const gsAge = d => (d.age || 0) + (d.got ? (Date.now() - d.got) / 1000 : 0);
   const gsNow = () => GS.data && gsAge(GS.data) <= GS_FRESH ? GS.data : null;
-  // the line's parts: its head, then what GarlicSaves says ([] when it says nothing the page can use)
-  function gsParts(d) {
+  // whether GarlicSaves says the signed-in account has Priority (the Sign in step's chip): only then the words below
+  const gsPrio = () => typeof S !== 'undefined' && S.state?.garlic?.priority === true;
+  const GS_PRIO_LIVE = 'very busy, your account’s Priority still applies';
+  // the line's parts: its head, then what GarlicSaves says ([] when it says nothing the page can use). prio: for an
+  // account with Priority the free queue's state, its count and when it reopens are left out while it is closed
+  function gsParts(d, prio = gsPrio()) {
     if (!d || d.ok === false) return [];
     if (d.workers === 0) return ['GarlicSaves right now:', 'no workers online'];
-    const shut = d.closed || d.cooldown;
-    const items = [d.closed ? 'free queue closed' : d.cooldown ? 'free queue paused' : d.closed === false ? 'free queue open' : '',
-      Number.isFinite(d.freeQueued) ? `${d.freeQueued} waiting` : '',
+    const shut = d.closed || d.cooldown, mine = prio && shut;
+    const items = [mine ? GS_PRIO_LIVE : d.closed ? 'free queue closed' : d.cooldown ? 'free queue paused' : d.closed === false ? 'free queue open' : '',
+      Number.isFinite(d.freeQueued) && !mine ? `${d.freeQueued} waiting` : '',
       d.workers === 1 ? '1 worker online' : Number.isFinite(d.workers) ? `${d.workers} workers online` : ''];
     // free_queue_reopen_in is seconds (engine/garlicstats.py says why), counted from when GarlicSaves gave it
-    const left = shut && Number.isFinite(d.reopenIn) && d.reopenIn > 0 ? d.reopenIn - gsAge(d) : 0;
+    const left = shut && !mine && Number.isFinite(d.reopenIn) && d.reopenIn > 0 ? d.reopenIn - gsAge(d) : 0;
     if (left > 0) items.push(left < 60 ? 'reopens in under a minute' : `reopens in about ${Math.ceil(left / 60)} min`);
     const got = items.filter(Boolean);
     return got.length ? ['GarlicSaves right now:', ...got] : [];
@@ -1128,6 +1134,10 @@
   const GS_CLOSED = {title: 'GarlicSaves is up, but its free queue is closed',
     why: 'GarlicSaves is working, but its free queue isn’t taking new jobs right now, so this request didn’t go through. That is on its side: your PS5, your network and Save Garage are fine. Your saves are safe on this computer.',
     steps: ['Wait a few minutes, until the free queue opens again.', 'Try again.']};
+  // the same for an account with Priority: its jobs don't wait on the free queue, so that is never the reason given
+  const GS_PRIO = {title: 'GarlicSaves is very busy right now',
+    why: 'GarlicSaves is up, but very busy right now, so this request didn’t go through. Your account’s Priority still applies. That is on its side: your PS5, your network and Save Garage are fine. Your saves are safe on this computer.',
+    steps: ['Wait a minute.', 'Try again.']};
   const GS_UP_SILENT = {title: 'GarlicSaves is up, but this request got no answer',
     why: 'Save Garage reached GarlicSaves a moment ago, so this computer is online and GarlicSaves is up. This request got no answer in time: GarlicSaves may be very busy. Your saves are safe on this computer.',
     steps: ['Wait a minute.', 'Try again.']};
@@ -1136,9 +1146,9 @@
       why: 'GarlicSaves answered this request with a server error, but it is up and its workers are online, so this was most likely a short problem on its side. Your PS5, your network and Save Garage are fine. Your saves are safe on this computer.',
       steps: PB_WAIT_TRY},
     garlic_unreachable: GS_UP_SILENT, signin_unreachable: GS_UP_SILENT};
-  function gsCard(p, code, gs) {
-    p.live = gsParts(gs);
-    const w = GS_UP[code] && gs.workers > 0 ? (gs.closed || gs.cooldown ? GS_CLOSED : GS_UP[code]) : null;
+  function gsCard(p, code, gs, prio = gsPrio()) {
+    p.live = gsParts(gs, prio);
+    const w = GS_UP[code] && gs.workers > 0 ? (gs.closed || gs.cooldown ? (prio ? GS_PRIO : GS_CLOSED) : GS_UP[code]) : null;
     if (w) { p.title = w.title; p.why = w.why; p.steps = [...w.steps]; }
   }
   function problemOf(err, ctx = {}) {
@@ -1157,9 +1167,9 @@
     if (fam) p.why = errText(raw) || '';
     else if (!base || p.why == null) p.why = errText(raw) || PB.internal.why;          // a code with no card of its own: its words
     // GarlicSaves right now under Why, and a "down" card that says up while its workers are online (gsCard). ctx.garlicStats:
-    // the stats to use (tests), else the page's latest
+    // the stats to use (tests), else the page's latest; ctx.priority: whether the account has Priority (tests), else from state.garlic
     const gs = GS_CODES.includes(raw) ? (ctx.garlicStats !== undefined ? ctx.garlicStats : gsNow()) : null;
-    if (gs && gs.ok !== false) gsCard(p, code, gs);
+    if (gs && gs.ok !== false) gsCard(p, code, gs, ctx.priority !== undefined ? ctx.priority === true : gsPrio());
     if (LIMIT_CODES_PB.includes(raw) && e.until) {
       const left = Math.ceil((e.until * 1000 - Date.now()) / 60000);
       if (left > 1) { p.why = `GarlicSaves is limiting your sign-in for about ${left} minutes. It affects only your sign-in and lifts by itself. Try again after that. Your saves are safe on this computer.`; p.steps = ['Wait until then.', 'Try again.']; }
@@ -3493,6 +3503,7 @@
       return `
       <section class="title-card st3-head">${chip}<h1>Signed in to GarlicSaves</h1>
         ${g.username ? `<p class="gs-account">GarlicSaves account: <strong data-no-i18n>${esc(g.username)}</strong>${g.priority === true ? ' <span class="chip gs-priority">Priority</span>' : ''}</p>` : ''}
+        ${g.accountCheck ? `<details class="sh-details gs-check"><summary>Show details</summary><pre data-no-i18n>${esc(g.accountCheck)}</pre></details>` : ''}
         <p>Save Garage needs your sign-in to pair, download, save edits and send saves back.</p></section>
       <div class="stack st3-body">
         ${g.refused ? `<div class="pb-host" data-pb-key="signin-refused">${problemCard('key_disabled', {ctx: {kind: 'signin'}, noFix: true})}</div>` : `<p class="st3-done">${ic('check-circle')}<span>You’re signed in. Nothing more to do here.</span></p>`}
@@ -3892,8 +3903,11 @@
     both: ['Save Garage’s backup service is trying too, alongside GarlicSaves', 'backup service trying too'],
     fallback: ['GarlicSaves couldn’t do it, so Save Garage’s backup service is trying', 'backup service trying'],
     backup: ['Save Garage’s backup service is working on it', 'backup service has it'],
-    // 1.59.1: the backup service had it alone and was busy, so Save Garage went back to GarlicSaves (the backup still tries)
+    // 1.59.1: the backup service had it alone and was busy, so Save Garage went back to GarlicSaves (the backup still tries);
+    // 1.60.0: for an account with Priority (backPrio), or with Priority not known while the workers of GarlicSaves are online
     back: ['The backup service is busy, so Save Garage went back to GarlicSaves, which is taking jobs again', 'back at GarlicSaves'],
+    backPrio: ['The backup service is busy, so Save Garage went back to GarlicSaves, where your account’s Priority still applies', 'back at GarlicSaves'],
+    backWorkers: ['The backup service is busy, so Save Garage went back to GarlicSaves, whose workers are online', 'back at GarlicSaves'],
     worker: ['Your PS5 is working on it', 'your PS5 has it'],
     bothWorker: ['Your PS5 is trying too, alongside GarlicSaves', 'your PS5 trying too'],
     opening: ['Downloaded, opening it', 'opening it']};
@@ -3902,7 +3916,7 @@
     fallback: ['GarlicSaves couldn’t do it, so a community console in the Save Garage pool is trying', 'pool console trying'],
     backup: ['A community console in the Save Garage pool is working on it', 'pool console has it']};
   // the stages GarlicSaves has a hand in: only these get GarlicSaves right now, and its words when it is slow
-  const DEC_GARLIC = ['turn', 'hold', 'sending', 'queue', 'limited', 'working', 'both', 'bothWorker', 'back'];
+  const DEC_GARLIC = ['turn', 'hold', 'sending', 'queue', 'limited', 'working', 'both', 'bothWorker', 'back', 'backPrio', 'backWorkers'];
   const decWords = i => i && ((i.pool && DEC_POOL[i.stage]) || DEC_STAGE[i.stage]) || null;
   const decInfo = x => (x.decrypt === 'queued' || x.decrypt === 'running') && x.decryptInfo && typeof x.decryptInfo === 'object' ? x.decryptInfo : null;
   // whole minutes, never a time to come: '' under a minute in the row
@@ -3918,10 +3932,11 @@
   }
   const decState = x => x.decrypt === 'queued' || x.decrypt === 'running' ? `<span class="m dec-state" data-dec-row="${esc(x.file)}">${decRow(x)}</span>` : '';
   // GarlicSaves as the latest stats say: 'none' (no worker online), 'failed' (no stats came), 'closed' (its free queue is
-  // closed or paused), 'up', or null while there is no answer yet. Down is said only for 'none' and 'failed'.
+  // closed or paused; prio for an account with Priority, 1.60.0), 'up', or null while there is no answer yet. Down is
+  // said only for 'none' and 'failed'.
   function decGarlic() {
     const d = gsNow();
-    if (d) return d.workers === 0 ? 'none' : d.closed || d.cooldown ? 'closed' : Number.isFinite(d.workers) ? 'up' : null;
+    if (d) return d.workers === 0 ? 'none' : d.closed || d.cooldown ? (gsPrio() ? 'prio' : 'closed') : Number.isFinite(d.workers) ? 'up' : null;
     return GS.at && !GS.busy && !GS.data ? 'failed' : null;
   }
   // why a save decrypts much longer than usual (decryptStale), and what to do: GarlicSaves' part only where it has one
@@ -3929,6 +3944,7 @@
     none: 'GarlicSaves looks down right now: it has no workers online. The save is decrypted once it is back.',
     failed: 'GarlicSaves looks down right now: Save Garage couldn’t get its status. The save is decrypted once it is back.',
     closed: 'GarlicSaves is up, but its free queue is closed right now, so saves wait longer for a worker. That is on its side: your PS5 and your network are fine.',
+    prio: 'GarlicSaves is very busy right now, so this save is still waiting for it. Your account’s Priority still applies. That is on its side: your PS5 and your network are fine.',
     up: 'GarlicSaves is up, but very busy right now, so this save is still waiting for it. That is on its side: your PS5 and your network are fine.',
     unknown: 'GarlicSaves may be very busy, or not answering.'};
   // the open save's details: patched in place as each state comes (decPatch), so nothing else on the page moves
@@ -8391,7 +8407,7 @@
     const colours = SH_COLOURS.map(([k, label]) => `<label class="sh-colour-opt"><input type="radio" class="sg-radio" name="sh-colour" data-sh-colour="${k}" ${col === k ? 'checked' : ''}><span>${label}</span></label>`).join('');
     const colourHelp = cur ? 'For the story hairstyle you picked.' : 'Pick a story hairstyle first.';
     return `<div class="${wrapCls}">${head}
-        <p class="note">Gives Lucia a hairstyle from the story, which the barber doesn’t sell. It is swapped in each of her looks in this save; her inventory and saved outfits stay as they are.</p>
+        <p class="note">Gives Lucia a hairstyle from the story, which the barber doesn’t sell. It is swapped in each of her looks in this save, and her barber hairstyle comes out of her inventory, as the game does when the story gives her one. Her saved outfits stay as they are.</p>
         <p class="sh-now"><img class="sh-av" src="art/lucia-avatar-256.webp" alt="" width="24" height="24"><span>Her hairstyle now:</span> <b>${esc(shName(c.style, R))}</b></p>
         ${S.models3d?.error ? `<p class="note m3d-fail">${m3dFailNote('m3d-fail-line')}</p>` : ''}
         <ul class="sh-grid" aria-label="Story hairstyle">${opts.join('')}</ul>
@@ -8678,6 +8694,7 @@
     const how = wd3Fold('wd3-barber-how', 'How it works', `<p>A style, colour or beard from the barber goes in the character’s inventory in place of the one they have, and is worn in each of their looks, the way the game writes one bought at a barber. A story style, the Tourist Trap wigs among them, is only worn in the looks, as Story hairstyles does it: no barber sells it.</p>
         <p>The barber’s styles and colours are each character’s own: Jason’s aren’t offered to Lucia, and the other way round.</p>
         <p>Lucia’s hairstyles also list long straight hair other characters wear in the game, under Other characters. It is worn the way a story style is, and no player’s save has held one yet.</p>
+        <p>A story style for Lucia also takes her barber hairstyle out of her inventory, as the game does when the story gives her one. Pick a barber style here or at a salon to get one back.</p>
         <p>Not tested on a PS5 yet. After loading the save, check the hair, save in the game, load again, and visit a barber once to check it still works. Keep a backup of your save.</p>`);
     if (!R || !c) return intro + `<div class="callout">${esc('The Barber can’t read this save.')}</div>`;
     if (c.problem) return intro + how + wd3Problem({title: who === 'jason' ? 'Jason’s hair can’t be changed in this save' : 'Lucia’s hair can’t be changed in this save',
@@ -9149,7 +9166,7 @@
   }
   const clHex = v => typeof v === 'string' && /^[0-9a-f]{8}$/.test(v);
   // 1.59.0 (jasonlook): Jason's barber hairstyle row as the kept copy holds it (charlooks.style_row): a look with hair of
-  // its own takes the row out, and "Put back" puts it back exactly
+  // its own takes the row out, and "Put back" puts it back exactly (1.60.0, hairfix: Lucia's too)
   const clTok = v => typeof v === 'string' && /^(-?\d+|true|false)$/.test(v);
   const clRowOk = r => !!r && typeof r === 'object' && ['pos', 'at', 'n', 'items'].every(k => Number.isInteger(r[k]) && r[k] >= 0)
     && Array.isArray(r.row) && r.row.length > 0 && r.row.length < 64 && r.row.every(clTok) && clTok(r.entry) && clHex(r.item)
@@ -9165,7 +9182,7 @@
         const size = Number.isInteger(v.restore.size) && v.restore.size > 0 ? {size: v.restore.size} : {};
         const worn = v.restore.worn && clHex(v.restore.worn.active) && clHex(v.restore.worn.last)   // the outfit pointers (a confirmed look moves them)
           ? {worn: {active: v.restore.worn.active, last: v.restore.worn.last}} : {};
-        const barber = who === 'jason' && clRowOk(v.restore.barber) ? {barber: v.restore.barber} : {};
+        const barber = clRowOk(v.restore.barber) ? {barber: v.restore.barber} : {};
         if (Object.keys(recs).length) out[who] = {restore: {records: recs, ...size, ...worn, ...barber}};
       } else if (typeof v.preset === 'string' && v.preset) {
         const parts = CL_PARTS.filter(p => (Array.isArray(v.parts) ? v.parts : CL_PARTS).includes(p));
@@ -9262,8 +9279,12 @@
     const parts = S.wd.clParts?.[who] || pick?.parts || CL_PARTS;
     const offered = list.some(clCw) ? CL_PARTS : CL_LOOK;   // the clothes: only where a confirmed look (or a community save's, 1.59.1) is offered
     const plain = pick?.preset && !clCw(list.find(p => p.id === pick.preset));   // a pick that isn't one: no clothes part
-    return `<fieldset class="cl-parts"><legend>${esc('What to change')}</legend>${offered.map(p => `<label class="check"><input type="checkbox" data-cl-part="${p}" data-who="${who}" ${parts.includes(p) ? 'checked' : ''} ${on && !(p === 'outfit' && plain) ? '' : 'disabled'}><span>${esc(clPartName(who, p))}</span></label>`).join('')}</fieldset>`;
+    // 1.60.0 (hairfix): her looks with Hair take her barber hairstyle row out (charlooks.cuts_style), as saves where
+    // she wears hair the barber doesn't sell hold none; said under the boxes while Hair is ticked
+    const hairNote = who === 'lucia' && parts.includes('hair') ? `<p class="note cl-hair-note">${esc(CL_HAIR_NOTE)}</p>` : '';
+    return `<fieldset class="cl-parts"><legend>${esc('What to change')}</legend>${offered.map(p => `<label class="check"><input type="checkbox" data-cl-part="${p}" data-who="${who}" ${parts.includes(p) ? 'checked' : ''} ${on && !(p === 'outfit' && plain) ? '' : 'disabled'}><span>${esc(clPartName(who, p))}</span></label>`).join('')}${hairNote}</fieldset>`;
   }
+  const CL_HAIR_NOTE = 'With Hair, her barber hairstyle comes out of her inventory, as in saves where she wears hair the barber doesn’t sell. Putting her own look back returns it. Not tested on a console yet: if piercings show or the hair changes back after a save in the game, write the look again without Hair.';
   // "Put back the own look": the kept copy of it (cl-restore), else the look the game gives the character (cl-own), or
   // what is staged with Remove pick. pre: the actions' prefix, 'cl' (Character looks) or 'ns' (NPC swap, which hands
   // them to onCharLooks and keeps the keyboard in its own section)
@@ -12419,6 +12440,19 @@
   const gaPropIn = p => gaPropTitle(p).replace('class="nm"', 'class="ga-pn"');
   // the same as one line of text for a select's options (no markup there; T() translates the word now)
   const gaPropText = p => gaPropName(p) || `${T(['garage', 'unavailable'].includes(p?.kind) ? 'Garage' : 'Property')} ${p?.id || ''}`;
+  // GitHub #343 (Ki4o112, 1.59.0, PS5): with Experimental on, Add a car put two cars in "Property 5c9c70e7 · Parking",
+  // the outside parking of a story safehouse, and ScooterBrothers said they couldn't be delivered. Said, as the share
+  // import says it (vsh-park), wherever a car picked in Add a car or Police & emergency goes to an outside parking spot.
+  // The place: its name where Save Garage knows one, else a story safehouse where garagedata.py PROPERTIES says the
+  // property is one (5c9c70e7 has no known name), else Garage or Property and its id
+  const gaParkPlace = p => gaPropName(p) ? `This car goes to the outside parking of ${gaPropName(p)}.`
+    : p?.kind === 'safehouse' ? `This car goes to the outside parking of a story safehouse (property ${p?.id || ''}).`
+    : `This car goes to the outside parking of ${gaPropText(p)}.`;
+  const GA_PARK_WARN = ['ScooterBrothers can’t deliver cars from there, and they may not show up.', 'Free a spot inside a garage (or use Replace) to keep it callable.'];
+  const gaParkWords = p => `<span>${esc(gaParkPlace(p))}</span> <span>${esc(GA_PARK_WARN[0])}</span> <span>${esc(GA_PARK_WARN[1])}</span>`;
+  // the warning under Next car goes to (box), or under a picked car's Spot list (a pick's note)
+  const gaParkWarn = (p, box = true) => box ? `<div class="w3e-note is-warn vsh-park ga-park-warn" id="ga-park-warn">${ic('sign-caution')}<p>${gaParkWords(p)}</p></div>`
+    : `<p class="note warn ga-call-note ga-park-note">${gaParkWords(p)}</p>`;
   // the Experimental switch stays as it was set, across saves and when the page loads again (kept in this browser)
   const GA_EXP_KEY = 'sg-garage-experimental';
   function gaExpSaved() {
@@ -12526,7 +12560,7 @@
     const firstFree = withParking => { for (const x of order) { if (x.ambient && !withParking) continue; for (const k of gaSpotOrder(x)) { const o = x.spots.find(s => s.index === k); if (o && !o.car) return o; } } return null; };
     for (const [key, a] of Object.entries(g.add)) {
       if (a.edition || a.spot) continue;
-      const o = firstFree(!!g.exp);
+      const o = firstFree(false);                    // never an outside parking spot by itself (GitHub #343)
       if (o) o.car = {pick: a, key, auto: true}; else bad.push(key);
     }
     return {garages: order, spots, gives, brought, bad, firstFree, edBlocked, moves, free: [...spots.values()].filter(o => !o.car && !o.garage.ambient).length};
@@ -14209,7 +14243,10 @@
 
   // the spot a car could move to: its own and compatible free spots, by garage
   function gaSpotSelect(file, plan, key, a) {
-    const exp = gaExpOn(file), opts = a.standout ? [] : [`<option value="" ${a.spot ? '' : 'selected'}>${esc(T('First free spot'))}</option>`];
+    // "First free spot" is never an outside parking spot (GitHub #343): a pick in the parking with no garage spot free
+    // would have nowhere to go, so it keeps its spot there
+    const firstOk = !/:ambient:/.test(a.spot || '') || !!plan.firstFree(false);
+    const exp = gaExpOn(file), opts = a.standout || !firstOk ? [] : [`<option value="" ${a.spot ? '' : 'selected'}>${esc(T('First free spot'))}</option>`];
     for (const x of plan.garages) {
       if (a.standout ? !gaStandoutGarage(x) : ((x.ambient && !exp) || x.kind === 'impound')) continue;
       const ok = x.spots.filter(o => !o.car || o.car.key === key).sort((p, q) => p.index - q.index);
@@ -14752,7 +14789,7 @@
       const call = so?.called ? gaCallSlotOnly(X, key, a) : gaCallOk(expOn, a, m, so) ? gaCallSelect(X, key, a) : '';
       return `<li>${gaPic(gaPickModel(m, a), 'ga-thumb', so?.look || so?.game || so?.called || so?.mission ? null : so)}<span class="ga-pick-nm"><span class="nm" data-no-i18n>${esc((so ? so.name : pv ? pv.label : a.police && m ? `Police ${m.label || m.name}` : m?.label || a.model) + (a.policeSpec ? ' (police spec)' : ''))}</span>${so && m ? `<span class="sub" data-no-i18n>${esc(m.label || m.name)}</span>` : m ? `<span class="sub">${esc(gaClass(m.class))}</span>` : ''}</span>
         <span class="ga-pick-ctl">${gaSpotSelect(s.file, plan, key, a)}${pickOwner}${so || a.policeSpec ? '' : gaLookSelect(s.file, key, a, m)}${a.police || so || a.slotModel || a.policeSpec ? '' : gaRecordSelect(s.file, key, a, m)}${call}${gaPickPlate(key, a, so?.plate || GA_DONOR)}
-        <button class="btn small quiet" data-act="ga-remove" data-key="${esc(key)}">Remove</button></span>${a.record === 'donor' ? gaPlateErr('ga-pplate-err-' + a.uid) : ''}${so?.called ? gaStandoutNotes(X, a) : call && a.slotModel ? gaCallNotes(X, a) : ''}${call ? gaCallWarn(s.file, X, a) : ''}${a.policeSpec ? `<p class="note ga-pspec-note">${esc(GA_PSPEC_NOTE)}</p>` : ''}${a.policeSpec && m?.callable ? `<p class="note warn ga-pspec-nocall">${esc(GA_PSPEC_NO_CALL)}</p>${m.special ? '' : `<p class="note warn ga-call-note ga-call-off">${esc(T(GA_CALL_OFF))}</p>`}` : ''}${GA_PSPEC_FIXED[a.pspecFixed] ? `<p class="note warn ga-pspec-fixed">${esc(GA_PSPEC_FIXED[a.pspecFixed])}</p>` : ''}${gaCrashWarn(s.file, a, m, so)}${m?.editionMissing && !a.edition ? `<p class="note ga-edmiss-note">${esc(GA_ED_MISSING_NOTE)}</p>` : ''}</li>`;
+        <button class="btn small quiet" data-act="ga-remove" data-key="${esc(key)}">Remove</button></span>${a.record === 'donor' ? gaPlateErr('ga-pplate-err-' + a.uid) : ''}${/:ambient:/.test(a.spot || '') ? gaParkWarn(X.props.get(a.spot.split(':')[0]) || {id: a.spot.split(':')[0]}, false) : ''}${so?.called ? gaStandoutNotes(X, a) : call && a.slotModel ? gaCallNotes(X, a) : ''}${call ? gaCallWarn(s.file, X, a) : ''}${a.policeSpec ? `<p class="note ga-pspec-note">${esc(GA_PSPEC_NOTE)}</p>` : ''}${a.policeSpec && m?.callable ? `<p class="note warn ga-pspec-nocall">${esc(GA_PSPEC_NO_CALL)}</p>${m.special ? '' : `<p class="note warn ga-call-note ga-call-off">${esc(T(GA_CALL_OFF))}</p>`}` : ''}${GA_PSPEC_FIXED[a.pspecFixed] ? `<p class="note warn ga-pspec-fixed">${esc(GA_PSPEC_FIXED[a.pspecFixed])}</p>` : ''}${gaCrashWarn(s.file, a, m, so)}${m?.editionMissing && !a.edition ? `<p class="note ga-edmiss-note">${esc(GA_ED_MISSING_NOTE)}</p>` : ''}</li>`;
     }).join('')}</ul>${gaAddNote(picks.some(([, a]) => a.police))}`;
   }
   // Add a car: the cars picked so far with their spot and record, then the models by class with a search
@@ -14783,7 +14820,7 @@
     const repGoes = repFor ? `<div class="callout info ga-target" id="ga-replace-bar"><span>Choosing a replacement for</span> <span class="nm" data-no-i18n>${esc(repFor.label || repFor.ident)}</span>${repSpot ? ` <span class="ga-where-to">${gaPropIn(repSpot.garage.prop)} · <span>${esc(`Spot ${repSpot.index + 1}`)}</span></span>` : ''}<button class="btn small quiet" data-act="ga-repl-cancel">Cancel</button>${repCfg}</div>` : '';
     // the spot picked under Your garages, which the next car takes (pull request #41)
     const goes = !repFor && to ? `<div class="callout info ga-target" id="ga-target"><span>Next car goes to</span> <span class="ga-where-to">${gaPropIn(to.garage.prop)}${to.garage.ambient ? ' · <span>Parking</span>' : ''}
-        · <span>${esc(`Spot ${to.index + 1}`)}</span></span><span class="ga-target-acts"><button class="btn small quiet" data-act="ga-sub" data-sub="mine">Your garages</button><button class="btn small quiet" data-act="ga-target-clear">First free spot</button></span></div>` : '';
+        · <span>${esc(`Spot ${to.index + 1}`)}</span></span><span class="ga-target-acts"><button class="btn small quiet" data-act="ga-sub" data-sub="mine">Your garages</button><button class="btn small quiet" data-act="ga-target-clear">First free spot</button></span></div>${to.garage.ambient ? gaParkWarn(to.garage.prop) : ''}` : '';
     return `<div class="group ga-add"><div class="section-head"><h3>Add a car</h3>${riskTag('caution')}
         <p>Puts a car in a free spot, as the game parks one. Where a save holds a record of the model’s look and parts, the car comes with it. A car added with a record was tested on a PS5: the game delivered it when asked. Without one, the game has to make the record when the car first comes out, which a PS5 test still has to show.</p>
         <p>Turbo, transmission and nitrous can be added to parked cars under Your garages, tested on a PS5. In the Car Editor Studio, parked cars and cars you add here can also take engine stages, transmission levels and boost: experimental, not tested on a PS5.</p></div>
@@ -15190,9 +15227,9 @@
     let added = 0, why = null;
     for (const look of list) {
       const plan = gaPlan(file);
-      why = gaAddBlock(file, plan);
+      why = gaAddBlock(file, plan, true);
       if (why) break;
-      if (!gaAdd(file, look.model, !look.policeSpec, look.variant || '', !!look.policeSpec)) { why = gaAddBlock(file, gaPlan(file)) || 'nospot'; break; }
+      if (!gaAdd(file, look.model, !look.policeSpec, look.variant || '', !!look.policeSpec)) { why = gaAddBlock(file, gaPlan(file), true) || 'nospot'; break; }
       added++;
     }
     return {added, left: list.length - added, why};
@@ -15271,14 +15308,14 @@
           <option value="jason"${P.owner === 'jason' ? ' selected' : ''}>Jason</option>
           <option value="lucia"${P.owner === 'lucia' ? ' selected' : ''}>Lucia</option>
         </select></label>` : ''}
-    </div>`;
+    </div>${selG?.ambient ? gaParkWarn(selG.prop) : ''}`;
   }
   function gaPolice(s, plan) {
     const G = S.garage[s.file], g = gaDraft(s.file), P = S.ga.pol, expOn = gaExpOn(s.file);
     const looks = gpLooks(G);
     if (!looks.length) return '<div class="group"><p class="note">No police or emergency looks for this save.</p></div>';
     if (!P.sel || !gpLook(G, P.sel)) P.sel = looks[0].id;
-    const why = gaAddBlock(s.file, plan), can = !why;
+    const why = gaAddBlock(s.file, plan, true), can = !why;
     const n = {};
     for (const a of Object.values(g.add)) if (!a.edition && (a.police || a.policeSpec)) n[gaPickKey(a)] = (n[gaPickKey(a)] || 0) + 1;
     const counts = Object.fromEntries(GP_GROUPS.map(([k]) => [k, looks.filter(x => x.group === k).length]));
@@ -15298,7 +15335,7 @@
     // 40-vehicle limit stop it as they stop a card
     const repMode = !!(S.ga.replaceFor && S.ga.replaceFor.file === s.file);
     const miss = grp ? gpMissing(s.file, 'group', grp) : gpMissing(s.file, 'police');
-    const freeNow = [...plan.spots.values()].filter(o => !o.car && (!o.garage.ambient || expOn) && o.garage.kind !== 'impound').length;
+    const freeNow = [...plan.spots.values()].filter(o => !o.car && (!o.garage.ambient || (expOn && o.garage.key === P.garage)) && o.garage.kind !== 'impound').length;
     const capNow = Math.min(freeNow, Math.max(0, (G.maxVehicles || 40) - gaVehicles(s.file, plan)));
     const addAll = `<button type="button" class="btn small primary" data-act="ga-pol-add-all" data-mode="${grp ? 'group' : 'police'}" ${can && !repMode && miss.length ? '' : 'disabled'}>${ic('plus')}${esc(T(grp ? `Add every one in this group (${nf.format(miss.length)})` : `Add every police car (${nf.format(miss.length)})`))}</button>`;
     const clear = picks.length ? `<button type="button" class="btn small quiet" data-act="ga-pol-clear">${esc(T(`Clear these picks (${nf.format(picks.length)})`))}</button>` : '';
@@ -15396,7 +15433,7 @@
         ${m3dQualitySel()}${m3dBackdropSel()}
         ${cfgs.length > 1 ? `<label class="m3d-opt">Configuration <select data-gp-sel="cfg" ${GP.busy ? 'disabled' : ''}>${cfgs.map(c => `<option value="${esc(c)}"${c === src.cfg ? ' selected' : ''}>${esc(c)}${src.gv.configs[c].emergency ? ' · ' + esc(T('Police or emergency')) : ''}</option>`).join('')}</select></label>` : ''}
         ${livs.length > 1 ? `<label class="m3d-opt">Livery <select data-gp-sel="livery" ${GP.busy ? 'disabled' : ''}>${livs.map((p, i) => `<option value="${esc(p)}"${p === liv ? ' selected' : ''}>${esc(T(`Option ${i + 1}`))}${p === ownLiv ? esc(` · ${T('Stock')}`) : ''}</option>`).join('')}</select></label>` : ''}
-        ${cfgLook ? `<button type="button" class="btn small primary gp-inject-btn" data-act="ga-pol-add-config" data-id="${esc(cfgLook.id)}" title="${esc(cfgLook.label)}" ${gaAddBlock(s.file, plan) || S.ga.replaceFor ? 'disabled' : ''}>${ic('plus')}${esc(T(`Add config ${src.cfg}`))}</button>` : ''}
+        ${cfgLook ? `<button type="button" class="btn small primary gp-inject-btn" data-act="ga-pol-add-config" data-id="${esc(cfgLook.id)}" title="${esc(cfgLook.label)}" ${gaAddBlock(s.file, plan, true) || S.ga.replaceFor ? 'disabled' : ''}>${ic('plus')}${esc(T(`Add config ${src.cfg}`))}</button>` : ''}
       </div>
       ${sw.length ? `<div class="gp-paint"><span class="gp-paint-lbl" id="gp-paint-h">Paint colour, from the car’s palette</span><div role="radiogroup" aria-labelledby="gp-paint-h" class="gp-swatches">${sw.map((c, i) => `<button type="button" class="gp-sw" role="radio" aria-checked="${c === paint}" tabindex="${c === paint || (!sw.includes(paint) && i === 0) ? 0 : -1}" data-act="ga-pol-paint" data-rgb="${c}" style="--sw:${c}" aria-label="${esc(`${T('Paint colour')} ${c}`)}" title="${c}" ${dis}></button>`).join('')}</div></div>` : ''}
       ${m3dWhyNote()}
@@ -21680,8 +21717,10 @@
     gaTidy(s.file); gaRender();
   }
   // Add: the spot picked under Your garages, else the first free spot in garage.py's order, with the record garage.py
-  // would choose
-  const gaSpotFor = (file, plan) => plan.firstFree(false) || (gaExpOn(file) ? plan.firstFree(true) : null);
+  // would choose. Never an outside parking spot by itself (GitHub #343: ScooterBrothers can't deliver from there): a
+  // car goes there only when the player picks the spot (Add a car here, a pick's Spot list, the Police & emergency
+  // Garage list), with the parking warning
+  const gaSpotFor = (file, plan) => plan.firstFree(false);
   // the spot picked with "Add a car here", while it is still free and the page may fill it (a parking spot with
   // Experimental on), else none
   function gaTarget(file, plan) {
@@ -21691,12 +21730,14 @@
   // why Add can't put a car in now, or null (woodstret, 1.51.0: Add was greyed out with spots shown Free and no reason
   // given, or the Police & emergency section said "No free spot"). 'limit': the phone's 40 vehicles, which every vehicle
   // of the save counts (garage.py vehicle_limit); 'parking': the free spots left are a story safehouse's parking, which
-  // takes a car only with Experimental on (garage.py parking_only); 'nospot': no free spot at all (no_free_spot)
-  function gaAddBlock(file, plan) {
+  // takes a car only with Experimental on (garage.py parking_only); 'parkpick': with Experimental on, the free spots
+  // left are outside parking, which Add fills only with a spot the player picks (GitHub #343); 'nospot': no free spot at
+  // all (no_free_spot). pol: the Police & emergency section, whose Garage list picks a spot too (gpResolveSpot)
+  function gaAddBlock(file, plan, pol = false) {
     const G = S.garage[file], max = G.maxVehicles || 40, n = gaVehicles(file, plan);
     if (n >= max) return 'limit';
-    if (gaTarget(file, plan) || gaSpotFor(file, plan)) return null;
-    return !gaExpOn(file) && plan.firstFree(true) ? 'parking' : 'nospot';
+    if (pol ? gpResolveSpot(file, plan) : (gaTarget(file, plan) || gaSpotFor(file, plan))) return null;
+    return plan.firstFree(true) ? (gaExpOn(file) ? 'parkpick' : 'parking') : 'nospot';
   }
   // garagelimit-157 (Discord: "standouts can't be picked with 2 free spots"): the vehicles of the 40 that take no
   // garage spot (parked in a property's parking, impounded, in storage, or picked for a parking spot), so the limit
@@ -21726,6 +21767,11 @@
       const callTxt = ` <span>${esc('A player reports that at 40, with every spot full, ScooterBrothers couldn’t deliver cars and the game froze. If you call cars, keep a place or two free.')}</span>`;
       return card(`<span>${esc(`The phone lists at most ${nf.format(max)} vehicles, and this save has ${nf.format(n)} with your picks.`)}</span> <span>${esc('Impounded cars, cars in storage and edition cars waiting for delivery count too, so no car can be added even with spots free.')}</span>${offTxt}${callTxt}`,
         esc('Remove a car under Your garages to add another.'), here ? '' : '<button type="button" class="btn small" data-act="ga-sub" data-sub="mine">Your garages</button>', id);
+    }
+    if (why === 'parkpick') {
+      return card(`<span>${esc('The only free spots left are outside parking.')}</span> <span>${esc('ScooterBrothers can’t deliver cars from there, and they may not show up.')}</span> <span>${esc('Save Garage doesn’t put a car there by itself.')}</span>`,
+        esc('Free a spot inside a garage, or give a garage under Garages and properties. To put a car in the parking anyway, pick its spot with Add a car here under Your garages.'),
+        '<button type="button" class="btn small" data-act="ga-sub" data-sub="mine">Your garages</button>' + props);
     }
     if (why === 'parking') {
       return card(esc('The only free spots are in a story safehouse’s parking, which takes a car only with Experimental on.'),
@@ -21947,12 +21993,12 @@
       if (a.edition) { const e = (G.editionCars || []).find(x => x.model === a.model); return {label: `Edition car added: ${e?.label || name(a.model)} (${e?.edition || ''})`, value: '', newValue: (a.record === 'donor' ? 'delivered' : 'waiting for delivery') + plate(a)}; }
       const [pid, x, y] = (a.spot || '').split(':');
       const pv = a.police && a.variant ? gaVariant(X.byId.get(a.model), a.variant) : null;
-      return {label: `Vehicle added: ${gaStandout(X, a)?.name || name(a.model)}${pv ? ` (${pv.label}, police look)` : a.police ? ' (police look)' : ''}${a.policeSpec ? ' (police spec)' : ''}${a.spot ? ` (${prop(pid)}${x === 'ambient' ? ', parking' : ''}, spot ${Number(y ?? x) + 1})` : ''}${a.siren && 'bar' in a.siren ? `, roof light bar ${(G.sirens?.options || []).find(o => o.hash === a.siren.bar)?.name || 'none'}` : ''}${a.owner ? `, registered to ${gaOwnerLabel(a.owner)}` : ''}${a.slotModel ? `, called with ScooterBrothers as ${name(a.slotModel)}${a.armed ? ', armed' : ''} (experimental)` : ''}`, value: '', newValue: (a.spot ? 'added' : 'first free spot') + plate(a)};
+      return {label: `Vehicle added: ${gaStandout(X, a)?.name || name(a.model)}${pv ? ` (${pv.label}, police look)` : a.police ? ' (police look)' : ''}${a.policeSpec ? ' (police spec)' : ''}${a.spot ? ` (${prop(pid)}${x === 'ambient' ? ', outside parking' : ''}, spot ${Number(y ?? x) + 1})` : ''}${a.siren && 'bar' in a.siren ? `, roof light bar ${(G.sirens?.options || []).find(o => o.hash === a.siren.bar)?.name || 'none'}` : ''}${a.owner ? `, registered to ${gaOwnerLabel(a.owner)}` : ''}${a.slotModel ? `, called with ScooterBrothers as ${name(a.slotModel)}${a.armed ? ', armed' : ''} (experimental)` : ''}`, value: '', newValue: (a.spot ? 'added' : 'first free spot') + plate(a)};
     }), ...rems.map(r => ({label: `Vehicle removed: ${r.label || r.ident}`, value: r.from || 'parked', newValue: 'removed'})),
     ...reps.map(r => ({label: `Vehicle replaced: ${carAt(r.spot)}`, value: carAt(r.spot), newValue: `${name(r.model)}${r.police && r.variant ? ` (${gaVariant(X.byId.get(r.model), r.variant)?.label || r.variant}, police look)` : r.police ? ' (police look)' : ''}`})),
     ...Object.values(g.shared || {}).map(x => {                       // shared cars (vehicleshare.py)
       const [pid, a2, b2] = (x.spot || '').split(':');
-      const where = x.spot ? ` (${prop(pid)}${a2 === 'ambient' ? ', parking' : ''}, spot ${Number(b2 ?? a2) + 1})` : ` in place of ${x.replaceLabel || carAt(x.replace)}`;
+      const where = x.spot ? ` (${prop(pid)}${a2 === 'ambient' ? ', outside parking' : ''}, spot ${Number(b2 ?? a2) + 1})` : ` in place of ${x.replaceLabel || carAt(x.replace)}`;
       return {label: `Shared car added: ${x.label}${where}`, value: x.replace ? carAt(x.replace) : '', newValue: [x.plate || '', x.appName || ''].filter(Boolean).join(', ') || 'added'};
     }),
     ...gives.map(pid => ({label: `Property given: ${prop(pid)}`, value: '', newValue: 'owned'})),

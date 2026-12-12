@@ -57,6 +57,21 @@ class IOSSignInTransportTests(unittest.TestCase):
         status, response_headers, body = self.client._device("/api/v1/device/token", {"device_code": "example"})
         self.assertEqual((status, response_headers["retry-after"], body["status"]), (429, "17", "slow_down"))
 
+    def test_html_service_refusal_is_reported_as_unavailable(self):
+        headers = Message()
+        headers["Content-Type"] = "text/html; charset=utf-8"
+        self.opener.open.side_effect = HTTPError(
+            "https://garlicsaves.com", 403, "forbidden", headers,
+            io.BytesIO(b"<html>Service unavailable</html>"),
+        )
+        callback = Mock()
+        with self.assertRaises(garlic.SignInError) as raised:
+            self.client.sign_in(callback, threading.Event())
+        self.assertEqual(raised.exception.code, "unavailable")
+        callback.assert_not_called()
+        self.opener.open.assert_called_once()
+        self.curl.assert_not_called()
+
     def test_tls_failure_does_not_include_request_data(self):
         self.opener.open.side_effect = URLError(ssl.SSLCertVerificationError("sensitive diagnostic"))
         with self.assertRaises(garlic.SignInError) as raised:
