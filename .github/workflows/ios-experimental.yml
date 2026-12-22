@@ -1,7 +1,7 @@
 name: Experimental iOS IPA
 on:
   push:
-    branches: [ios-native]
+    branches: [ios-layout-preview]
     paths:
       - 'ios_port/**'
       - 'engine/**'
@@ -136,6 +136,7 @@ jobs:
           ats["NSAllowsLocalNetworking"] = True
           exceptions = ats.setdefault("NSExceptionDomains", {})
           exceptions.setdefault("127.0.0.1", {})["NSExceptionAllowsInsecureHTTPLoads"] = True
+          info["CFBundleDisplayName"] = "Garage Preview"
           info["NSLocalNetworkUsageDescription"] = "Connect to your own PlayStation on your local network."
           p.write_bytes(plistlib.dumps(info))
           assert plistlib.loads(p.read_bytes())["NSAppTransportSecurity"]["NSAllowsLocalNetworking"]

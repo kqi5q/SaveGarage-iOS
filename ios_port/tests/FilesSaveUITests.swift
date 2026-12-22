@@ -4,7 +4,7 @@ final class FilesSaveUITests: XCTestCase {
     @MainActor
     func testSystemSaveButtonWritesFixture() throws {
         continueAfterFailure = false
-        let app = XCUIApplication(bundleIdentifier: "io.github.kqi5q.garagemobile")
+        let app = XCUIApplication(bundleIdentifier: "io.github.kqi5q.preview.garagemobile")
         app.launch()
 
         let save = app.navigationBars.buttons["Save"].firstMatch
@@ -38,16 +38,46 @@ final class FilesSaveUITests: XCTestCase {
         app.launchEnvironment["SAVEGARAGE_SIM_MANUAL_IMPORT"] = "1"
         app.launch()
         let web = app.webViews.firstMatch
-        let local = web.buttons["Open a save on this computer"].firstMatch
-        XCTAssertTrue(local.waitForExistence(timeout: 230), "Original local import button did not appear")
-        for _ in 0..<4 where !local.isHittable { web.swipeUp() }
-        XCTAssertTrue(local.isHittable, "Original local import button is offscreen")
-        local.tap()
-
-        let choose = web.staticTexts["Choose a file"].firstMatch
-        XCTAssertTrue(choose.waitForExistence(timeout: 30), "Original file input did not open")
-        for _ in 0..<4 where !choose.isHittable { web.swipeUp() }
-        XCTAssertTrue(choose.isHittable, "Original file input is offscreen")
+        // The desktop update introduced the top "Got a save file" button and
+        // a persisted details fold. Do not tap a collapsed/expanded summary
+        // blindly: the real input may already be visible on relaunch.
+        let chooseCandidates = web.descendants(matching: .any).matching(NSPredicate(
+            format: "identifier == %@ OR label ==[c] %@", "ios-local-file", "Choose a file"
+        ))
+        func visibleChoose() -> XCUIElement? {
+            chooseCandidates.allElementsBoundByIndex.first { $0.isHittable && $0.isEnabled }
+        }
+        let actions = web.buttons.matching(NSPredicate(
+            format: "label CONTAINS[c] %@ OR label ==[c] %@", "Got a save file someone sent you", "Open a save on this computer"
+        ))
+        let launchReady = actions.firstMatch.waitForExistence(timeout: 230) || chooseCandidates.firstMatch.exists
+        XCTAssertTrue(launchReady, "Original local import controls did not appear")
+        if visibleChoose() == nil {
+            // Prefer the new explicit action which opens (doesn't toggle) the fold.
+            let link = actions.allElementsBoundByIndex.first { $0.label.localizedCaseInsensitiveContains("Got a save file someone sent you") && $0.isHittable }
+            let action = link ?? actions.allElementsBoundByIndex.first { $0.isHittable }
+            if let action { action.tap() }
+        }
+        for _ in 0..<8 where visibleChoose() == nil { web.swipeUp() }
+        if visibleChoose() == nil {
+            let attachment = XCTAttachment(screenshot: app.screenshot())
+            attachment.name = "Local picker after relaunch"
+            attachment.lifetime = .keepAlways
+            add(attachment)
+            print("Local picker hierarchy: \(app.debugDescription)")
+        }
+        guard let choose = visibleChoose() else {
+            XCTFail("Original file input did not open or become tappable")
+            return
+        }
+        // A pinch on the web view must not magnify the page controls.
+        let widthBeforePinch = choose.frame.width
+        XCTAssertGreaterThan(widthBeforePinch, 20, "File picker control is too narrow")
+        web.pinch(withScale: 1.6, velocity: 1)
+        XCTAssertEqual(choose.frame.width, widthBeforePinch, accuracy: 3,
+                       "Pinching magnified the app interface")
+        for _ in 0..<5 where !choose.isHittable { web.swipeUp() }
+        XCTAssertTrue(choose.isHittable, "File picker control was not tappable after pinch")
         choose.tap()
 
         let chooseFiles = app.buttons.matching(NSPredicate(

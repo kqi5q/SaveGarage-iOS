@@ -61,13 +61,28 @@ if script.count(save_hook) != 1:
     raise SystemExit("The upstream Save edits hook changed; check the iOS integration.")
 script = script.replace(save_hook, save_prefix, 1)
 
+local_file = '<input type="file" data-local-open ${busy}>'
+if script.count(local_file) != 1:
+    raise SystemExit("The upstream local file input changed; check the iPhone import.")
+script = script.replace(local_file, '<input type="file" id="ios-local-file" aria-label="Choose a file" data-local-open ${busy}>', 1)
 target.write_text(script.replace(needle, shim + needle, 1), encoding="utf-8")
 
 # Render the original branded header and theme even before Python imports the engine.
 # The launch document is static: no application scripts, forms, or network access.
 import re
 
-source = target.with_name("index.html").read_text(encoding="utf-8")
+# Separate experimental iPhone layout; never mutate desktop source.
+index = target.with_name("index.html")
+source = index.read_text(encoding="utf-8")
+viewport = '<meta name="viewport" content="width=device-width, initial-scale=1">'
+if source.count(viewport) != 1 or source.count('<html lang="en">') != 1 or source.count("</head>") != 1:
+    raise SystemExit("The upstream viewport/header changed; check the layout preview.")
+source = source.replace(viewport, '<meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1, user-scalable=no">', 1)
+source = source.replace('<html lang="en">', '<html lang="en" data-sg-ios-preview>', 1)
+source = source.replace("</head>", '<link rel="stylesheet" href="ios-layout-preview.css">\n</head>', 1)
+layout_css = Path(__file__).with_name("ios-layout-preview.css")
+target.with_name(layout_css.name).write_bytes(layout_css.read_bytes())
+index.write_text(source, encoding="utf-8")
 anchor = '<main id="main" tabindex="-1">'
 if source.count(anchor) != 1:
     raise SystemExit("The upstream launch shell anchor changed")
