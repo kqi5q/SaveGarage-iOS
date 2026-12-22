@@ -27,7 +27,9 @@
 // is worn or picked. The choice is the browse slice's `fav` (true or absent).
 export const NAME = 'browse';
 export const LANE = 'D';
-export const PREVIEW_DELAY = 120;                      // ms of hover (or long-press) before a preview starts
+// ms of hover before a preview starts. 1.60.0: 350 (was 120): a pointer passing over tiles on its way to another one
+// no longer swaps pieces on the model ("it glitched when enabling and disabling pieces")
+export const PREVIEW_DELAY = 350;
 export const MAX_TILES = 60;                           // tile elements in the DOM at once
 export const LONG_PRESS = 380;                         // ms a finger rests on a tile before it previews (a tap tries it on)
 export const DOUBLE_TAP = 320;                         // ms between two taps that favourite a tile
@@ -219,6 +221,10 @@ export function create(ctx = {}) {
   let composing = false, filtersOpen = false, revealId = null, autoFrom = null, typed = false, framing = false, hoverId = null;
   let redrawing = false;
   let meta = null;                             // {who, cat: {id: label}, sub: {id: label}} from data.categories()
+  // 1.65.0 (npcclothesui): the source toggle at the top of Browse. 'wardrobe' is this panel; 'other' hands the panel
+  // over to NPC clothes (browse-other.js, this lane's private file): the full 3D manifest catalogue (every
+  // garment, NPC-only pieces included), with the slot filters and the add-any-hash control.
+  let srcMode = 'wardrobe', other = null, otherPending = null;
 
   const who = () => store?.get().who || host.who?.() || 'lucia';
   const B = () => ({...localB, ...(store?.get().browse || {})});
@@ -626,6 +632,7 @@ export function create(ctx = {}) {
     redrawing = false;
     if (focusWasTile && (all || reflow)) focusTile(focusIdx, {scroll: false});
     sizeCells();
+    prefetchSoon();
   }
   // sprite cells without the sheet's size: read it from the image once, then place the cell
   const sheets = new Map();
@@ -697,10 +704,50 @@ export function create(ctx = {}) {
   }
 
   // ---- actions ------------------------------------------------------------------------------------------------------
-  function tryOn(id) {
+  // a tile wears its piece (what shares its slot comes off); 1.60.0: a tile already worn takes it off (one click either
+  // way, item:try with off)
+  function tryOn(id, {toggle = true} = {}) {
     if (!HEX8.test(id || '')) return;
     endPreview();
-    emit('item:try', {id, who: who()});
+    if (toggle && worn().has(id)) emit('item:try', {id, who: who(), off: true});
+    else emit('item:try', {id, who: who()});
+  }
+  // the marks of the tiles on screen again (worn, status, favourite) without making their pictures again, so a try-on
+  // never makes the grid flash; a tile now showing another colour is drawn whole
+  function drawMarks() {
+    if (!space || !lay || typeof document === 'undefined') return;
+    redrawing = true;
+    const tmp = document.createElement('div');
+    for (const old of [...space.querySelectorAll('[data-wdx-i]')]) {
+      const i = +old.dataset.wdxI, col = +(old.getAttribute('aria-colindex') || 1) - 1;
+      if (i >= res.ids.length) continue;
+      tmp.innerHTML = tileHtml(i, col);
+      const nu = tmp.firstElementChild;
+      if (!nu) continue;
+      if (nu.dataset.wdxTile !== old.dataset.wdxTile || !old.querySelector('.wdx-tile-pic')) {
+        const had = old.contains(document.activeElement);
+        old.replaceWith(nu);
+        if (had) nu.querySelector('[data-wdx-try]')?.focus({preventScroll: true});
+        continue;
+      }
+      old.className = nu.className;
+      const ob = old.querySelector('[data-wdx-try]'), nb = nu.querySelector('[data-wdx-try]');
+      for (const c of [...ob.children]) if (!c.classList.contains('wdx-tile-pic')) c.remove();
+      for (const c of [...nb.children]) if (!c.classList.contains('wdx-tile-pic')) ob.appendChild(c);
+      for (const c of [...old.children]) if (c !== ob) c.remove();
+      for (const c of [...nu.children]) if (c !== nb) old.appendChild(c);
+    }
+    redrawing = false;
+  }
+  // the bytes of the pieces on screen fetched ahead (viewer.prefetch), a moment after the list settles
+  let prefetchTimer = 0;
+  function prefetchSoon() {
+    clearTimeout(prefetchTimer);
+    if (typeof ctx.viewer?.prefetch !== 'function') return;
+    prefetchTimer = setTimeout(() => {
+      const ids = [...(space?.querySelectorAll('[data-wdx-tile]') || [])].map(e => e.dataset.wdxTile).filter(id => !worn().has(id));
+      try { ctx.viewer.prefetch(ids); } catch { /* a view without it */ }
+    }, 700);
   }
   function startPreview(id) {
     if (!HEX8.test(id || '') || previewId === id) return;
@@ -795,8 +842,35 @@ export function create(ctx = {}) {
 
   // ---- events -------------------------------------------------------------------------------------------------------
   const tileOf = e => e.target.closest?.('[data-wdx-i]');
+  // 1.65.0 (npcclothesui): switch the panel between the wardrobe grid and NPC clothes. The Other view is this
+  // lane's private file, imported once the first time it is asked for (dynamic import with the page version, as the
+  // contract asks of a private file) and mounted into the panel's own host element.
+  function setSource(mode) {
+    mode = mode === 'other' ? 'other' : 'wardrobe';
+    if (!box) { srcMode = mode; return; }
+    srcMode = mode;
+    const toOther = mode === 'other';
+    for (const b of box.querySelectorAll('[data-wdx-src]')) {
+      const on = b.dataset.wdxSrc === mode;
+      b.setAttribute('aria-pressed', String(on));
+      b.classList.toggle('wdx-is-on', on);
+    }
+    const wd = box.querySelector('[data-wdx-br-wd]'), ohost = box.querySelector('[data-wdx-br-other-host]');
+    if (wd) { wd.hidden = toOther; wd.inert = toOther; }
+    if (ohost) ohost.hidden = !toOther;
+    if (toOther) {
+      if (!other && !otherPending && ohost) {
+        otherPending = import('./browse-other.js' + (typeof import.meta !== 'undefined' ? new URL(import.meta.url).search : ''))
+          .then(m => { if (!el) return; other = m.create(ctx); other.mount(ohost); return other.activate(); })
+          .catch(err => { try { bus?.emit('error', {module: NAME, code: 'other', detail: String(err?.message || err)}); } catch { /* quiet */ } });
+      } else if (other) { other.activate(); }
+    } else if (other) { other.deactivate(); }
+  }
+
   function onClick(e) {
     const t = e.target;
+    const src = t.closest('[data-wdx-src]');
+    if (src) { setSource(src.dataset.wdxSrc); return; }
     const cat = t.closest('[data-wdx-cat]');
     if (cat) { setCategory(cat.dataset.wdxCat, 'all'); if (e.detail > 0) toPieces(); return; }
     const sub = t.closest('[data-wdx-sub]');
@@ -829,8 +903,8 @@ export function create(ctx = {}) {
     const sw = t.closest('[data-wdx-sw]'), nx = t.closest('[data-wdx-sw-next]');
     focusIdx = i;
     if (t.closest('[data-wdx-fav]')) { toggleFav(shown(qid)); return; }
-    if (nx) { pickColour(it, nx.dataset.wdxSwNext); tryOn(nx.dataset.wdxSwNext); draw(true); return; }
-    if (sw) { pickColour(it, sw.dataset.wdxSw); tryOn(sw.dataset.wdxSw); draw(true); return; }
+    if (nx) { pickColour(it, nx.dataset.wdxSwNext); tryOn(nx.dataset.wdxSwNext, {toggle: false}); draw(true); return; }
+    if (sw) { pickColour(it, sw.dataset.wdxSw); tryOn(sw.dataset.wdxSw, {toggle: false}); draw(true); return; }
     if (t.closest('[data-wdx-try]')) {
       const id = shown(qid);
       // a second tap on a touch screen within DOUBLE_TAP favourites instead of trying on again
@@ -902,6 +976,7 @@ export function create(ctx = {}) {
     }
     const id = shown(tile(i));
     if (k === 'Enter') { e.preventDefault(); tryOn(id); }
+    else if ((k === 'Delete' || k === 'Backspace') && worn().has(id)) { e.preventDefault(); tryOn(id); }
     else if (k === ' ' || k === 'Spacebar') { e.preventDefault(); previewId === id ? endPreview() : startPreview(id); }
     else if ((k === 'f' || k === 'F') && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); toggleFav(id); focusTile(i, {scroll: false}); }
     else if (k === ']' || k === '[') { e.preventDefault(); stepColour(i, (k === ']') !== rtl ? 1 : -1); }
@@ -949,21 +1024,26 @@ export function create(ctx = {}) {
     // 1.57.0 (wardrobeux): the search on top; under it the categories, a list beside the pieces when Browse is wide
     // enough (browse.css, container wdx-br) and wrapping chips above them when it isn't; every category always on view
     el.insertAdjacentHTML('beforeend', `<div class="wdx-br" data-wdx-browse>
+      <div class="wdx-br-src" role="group" aria-label="What to browse">
+        <button type="button" class="wdx-br-srcb wdx-is-on" data-wdx-src="wardrobe" aria-pressed="true">${icon('hanger')}<span>Your wardrobe</span></button>
+        <button type="button" class="wdx-br-srcb" data-wdx-src="other" aria-pressed="false">${icon('bag')}<span>NPC clothes</span></button>
+      </div>
+      <div class="wdx-br-wd" data-wdx-br-wd>
       <div class="wdx-br-search">${icon('search', 'wdx-br-sicon')}
         <input type="search" class="wdx-br-q" data-wdx-q placeholder="Search every piece" aria-label="Search the wardrobe" autocomplete="off" spellcheck="false" enterkeyhint="search">
         <button type="button" class="wdx-br-qx" data-wdx-qclear aria-label="Clear the search" hidden>${icon('x')}</button>
       </div>
       <div class="wdx-br-body">
-      <div class="wdx-br-cats" data-wdx-cats role="group" aria-label="Categories"></div>
+      <div class="wdx-br-cats" data-wdx-cats role="group" aria-label="Categories" data-wdx-rove="br-cats"></div>
       <div class="wdx-br-main">
       <div class="wdx-br-head">
-        <div class="wdx-br-subs" data-wdx-subs role="group" aria-label="Kinds" hidden></div>
+        <div class="wdx-br-subs" data-wdx-subs role="group" aria-label="Kinds" data-wdx-rove="br-subs" hidden></div>
         <div class="wdx-br-tools">
           <button type="button" class="wdx-br-chip wdx-br-fbtn" data-wdx-filters-b aria-expanded="false" aria-controls="wdx-br-filters">${icon('sliders')}<span>Filters</span><span class="wdx-br-n" data-wdx-fcount></span></button>
           <button type="button" class="wdx-br-chip wdx-br-favb" data-wdx-favonly aria-pressed="false" title="Show only your favourites">${icon('heart')}<span>Favourites</span><span class="wdx-br-n" data-wdx-favn></span></button>
           <p class="wdx-br-count" data-wdx-count aria-live="polite"></p>
           <label class="wdx-br-sort"><select data-wdx-sort aria-label="Sort"></select>${icon('chevron-down', 'wdx-br-caret')}</label>
-          <div class="wdx-br-views" role="group" aria-label="Show as">
+          <div class="wdx-br-views" role="group" aria-label="Show as" data-wdx-rove="br-views">
             <button type="button" class="wdx-br-view" data-wdx-view="grid" aria-pressed="true" aria-label="Grid" title="Grid">${icon('grid')}</button>
             <button type="button" class="wdx-br-view" data-wdx-view="list" aria-pressed="false" aria-label="List" title="List">${icon('list')}</button>
           </div>
@@ -977,8 +1057,10 @@ export function create(ctx = {}) {
         <div class="wdx-br-empty" data-wdx-favempty hidden>${icon('heart', 'wdx-br-eicon')}<p>No favourites here yet. Press the heart on a piece to keep it here.</p><button type="button" class="btn small" data-wdx-favoff>Show everything</button></div>
         <div class="wdx-br-loading" data-wdx-loading hidden aria-hidden="true">${'<span class="wdx-br-ghost"></span>'.repeat(12)}</div>
       </div>
-      <p class="wdx-br-hint">Hover or hold a piece to preview it. Enter or a tap puts it on, F keeps it as a favourite, [ and ] change its colour.</p>
+      <p class="wdx-br-hint">Hover or hold a piece to preview it. A click, a tap or Enter puts it on or takes it off, F keeps it as a favourite, [ and ] change its colour.</p>
       </div></div>
+      </div>
+      <div class="wdx-br-other-host" data-wdx-br-other-host hidden></div>
     </div>`);
     box = el.querySelector('[data-wdx-browse]');
     scroller = box.querySelector('[data-wdx-scroll]');
@@ -1027,13 +1109,13 @@ export function create(ctx = {}) {
           apply();
           return;
         }
-        if (keys.includes('outfits') || keys.includes('status')) draw(true);
+        if (keys.includes('outfits') || keys.includes('status')) drawMarks();
       }, ['browse', 'outfits', 'status']));
     }
     if (bus) {
       offs.push(bus.on('char:change', () => { favMemo = null; endPreview(); chosen.clear(); focusIdx = 0; if (scroller) scroller.scrollTop = 0; local = null; meta = null; base = null; }));
       offs.push(bus.on('host:update', () => refresh()));
-      offs.push(bus.on('check:result', () => draw(true)));
+      offs.push(bus.on('check:result', () => drawMarks()));
       // after looks.js has kept it (the handlers run in turn; this one may run first)
       offs.push(bus.on('item:fav', d => { if (d?.from !== NAME) Promise.resolve().then(favChanged); }));
       offs.push(bus.on('item:select', d => { if (d?.id) reveal(d.id, {quiet: true}); }));
@@ -1043,6 +1125,7 @@ export function create(ctx = {}) {
   }
 
   function dispose() {
+    clearTimeout(prefetchTimer);
     endPreview();
     clearTimeout(qTimer);
     clearTimeout(warming);
@@ -1051,6 +1134,8 @@ export function create(ctx = {}) {
     raf = 0;
     ro?.disconnect();
     ro = null;
+    try { other?.dispose?.(); } catch { /* gone */ }
+    other = otherPending = null;
     for (const f of offs.splice(0)) { try { f(); } catch { /* gone */ } }
     rows.clear();
     box?.remove?.();

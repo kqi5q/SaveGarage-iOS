@@ -249,9 +249,16 @@ class Community(unittest.TestCase):
             want = [x for x in theirs[L.K_CACHE] if x[P.K_KIT]['$data'][2:] in look]
             self.assertTrue(want, pid)
             for x in want:
-                self.assertEqual(co.get(x[P.K_KIT]['$data'][2:]), x, (pid, x[P.K_KIT]['$data']))
-            back, _ = L.apply(out, {'experimental': True, 'lucia': {'restore': L.read(self.base)['characters']['lucia']['own']}})
-            self.assertEqual(back, self.base, pid)
+                kit = x[P.K_KIT]['$data'][2:]
+                if kit in L.HAIR_TINT:
+                    # 1.62.0 (vickihair-162): the bun's entry is the working save's with its three tints at 255
+                    x = {**x, **{t: 255 for t in ('$0xc4d75d79', '$0xf4fb3dec', '$0xab5d2a85') if t in x}}
+                self.assertEqual(co.get(kit), x, (pid, x[P.K_KIT]['$data']))
+            back, blog = L.apply(out, {'experimental': True, 'lucia': {'restore': L.read(self.base)['characters']['lucia']['own']}})
+            # 1.60.0 (piercings): this base wears Chapter 2 waves beside its barber row 1b4dbfc8, so Put back gives the
+            # look records back and leaves the row out (test_piercings_160)
+            self.assertEqual(fl.Save(back).text(L.LOOKS), fl.Save(self.base).text(L.LOOKS), pid)
+            self.assertEqual((blog[0]['styleRow'], blog[0]['styleItem']), ('left', '1b4dbfc8'), pid)
 
     def test_shared_kits_take_the_working_saves_bytes(self):
         """Generated looks that share a piece with a working save (Mandy's and Sexyy Red's hands and feet, Mandy's
@@ -286,7 +293,7 @@ class Words(unittest.TestCase):
         so a look, nails or a bank cleanup alone go to the engine."""
         i = APP.index('const draftList = d => (')
         sent = set(re.findall(r'\{([a-zA-Z]+): ', APP[i:APP.index('\n  // the Completion parts', i)]))
-        sent -= {'items', 'removeItems', 'add', 'remove', 'bankRows', 'characters', 'experimental'}
+        sent -= {'items', 'removeItems', 'add', 'remove', 'bankRows', 'characters', 'experimental', 'force'}
         j = APP.index('const none = !d.money.length', APP.index('function saveSlot('))
         none = APP[j:APP.index(';', APP.index('!d.mmChar', j))]
         for k in sorted(sent | {'items', 'removeItems'}):

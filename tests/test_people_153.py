@@ -34,7 +34,7 @@ def between(a, b):
 class PeopleSections(unittest.TestCase):
     def test_lucia_and_jason_side_by_side(self):
         world = between('  function panelWorld(s) {', '  // ---- shared by the people')
-        self.assertIn('<h2>Lucia and Jason</h2>', world)
+        self.assertIn('<h2 class="mx-title">Lucia and Jason</h2>', world)
         chars = between('  function characterGroups(s) {', '  // strength, cardio and focus')
         self.assertIn('class="pp3-switch" role="group"', chars)
         self.assertIn('data-act="pp3-who"', chars)
@@ -98,7 +98,7 @@ class PeopleSections(unittest.TestCase):
             self.assertTrue(cls.startswith('pp3') or cls in known, cls)
 
     def test_every_new_text_in_every_language(self):
-        self.assertEqual(len(LANGS), 14)
+        self.assertEqual(len(LANGS), 15)
         for text in NEW:
             self.assertIn(text.split('{')[0][:20], JS + ' '.join(LANGS['de']), text)
             for code, d in LANGS.items():

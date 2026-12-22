@@ -36,6 +36,9 @@ INDEX = (ROOT / 'ui' / 'wardrobe' / 'index.js').read_text(encoding='utf-8')
 LANGS = ('ar', 'de', 'es', 'fr', 'it', 'ja', 'ko', 'nl', 'pl', 'pt-BR', 'ru', 'tr', 'zh-CN', 'zh-TW')
 HEX = re.compile(r'^[0-9a-f]{8}$')
 GEN = [p for p in L.PRESETS.values() if p.get('gen')]
+# 1.64.0 (redneck17b-164): hand-added experimental looks carry 'gen' (served in the NPC list, marked never
+# console-tested) but are deliberate exceptions to the generated-catalogue whole-look invariants below.
+GEN_BUILT = [p for p in GEN if (p['who'], p['id']) not in L.EXPERIMENTAL_IDS]
 # the hand-made looks of 1.57.0 (charlooksdata.PRESETS): never regenerated, renamed or replaced by a generated one
 HAND = ['cs_mandy', 'cs_vicki', 'player_story000_00', 'cs_andrea', 'cs_andy', 'cs_annabelle', 'cs_bailey', 'cs_briana',
         'cs_hotel_widow', 'cs_jaylah', 'cs_tal_sr', 'cs_valentina', 'player_story000_01', 'cs_andres_deleon', 'cs_billy',
@@ -47,10 +50,12 @@ MENU = sorted(glob.glob('/home/helm/projects/gta-6-save/research_scratch/*/decod
 GEN_ARGS = (['--menu', MENU[0]] if MENU else []) + [
     '--index', str(GAME / 'work/index'), '--vars', str(GAME / 'work/npcall158/batches'),
     '--vars', str(GAME / 'work/npcplay157/vars'), '--vars', str(GAME / 'work/npcreskin157_vars'),
-    '--vars', str(GAME / 'work/npcplay2_157/vars'), '--names', str(GAME / 'names/clean_names.tsv'),
+    '--vars', str(GAME / 'work/npcplay2_157/vars'), '--vars', str(GAME / 'work/gangpeds162/vars'),
+    '--names', str(GAME / 'names/clean_names.tsv'),
     '--lucia', str(GAME / 'out/peds/lucia_variations.json'), '--jason', str(GAME / 'out/peds/jason_variations.json'),
     '--labels', str(ROOT / 'tools' / 'charlooks_labels.tsv'), '--text', str(GAME / 'out/text/data.rpf/data/lang/american_final.rpf')]
-HAVE_GAME = bool(MENU) and (GAME / 'work/npcall158/batches').is_dir() and (GAME / 'out/peds/lucia_variations.json').exists()
+HAVE_GAME = (bool(MENU) and (GAME / 'work/npcall158/batches').is_dir() and (GAME / 'work/gangpeds162/vars').is_dir()
+             and (GAME / 'out/peds/lucia_variations.json').exists())
 
 
 def role(who, k):
@@ -58,9 +63,15 @@ def role(who, k):
 
 
 def sample():
-    """A few looks of each kind and body: the first and last of each (the order of charlooksnpc), and Nicole, Kodak."""
+    """A few looks of each kind and body: the first and last of each (the order of charlooksnpc), and Nicole, Kodak.
+    1.65.0 (forcelooks-165): the raw-worn experimental looks (Alien, Mangrove) are left out of the generated round-trip
+    sample. They carry no head of their own and resolve to no look by now() (the worn record and render cache carry
+    them, not the look records), so they are a deliberate exception to the whole-generated-look round-trip below;
+    their own safety is proved in test_forcelooks_165.py."""
     by = collections.defaultdict(list)
     for p in GEN:
+        if (p['who'], p['id']) in L.RAWWORN_IDS:
+            continue
         by[(p['who'], p['kind'])].append(p)
     out = [x for v in by.values() for x in (v[0], v[len(v) // 2], v[-1])]
     return out + [p for p in GEN if p['id'] in ('nicole', 'tal_kb', 'raul', 'hitman')]
@@ -92,8 +103,12 @@ class Data(unittest.TestCase):
         hand = {(p['who'], p['id']) for p in C.PRESETS}
         self.assertFalse(hand & set(ids))
         self.assertFalse({p['id'] for p in GEN} & {p['id'] for p in C.PRESETS})
-        models = [p['model'] for p in GEN]
-        self.assertEqual(len(models), len(set(models)))
+        # 1.65.0 (forcelooks-165): the raw-worn experimental looks (Alien, Mangrove) have no model of their own (they
+        # come from a community NPC-cache dump with no model, and the raw-worn apply path needs none), so they are
+        # exempt from the one-look-per-model rule, which is about generated looks resolved to a ped model.
+        models = [p['model'] for p in GEN if p['id'] not in NPC.HAIR and p['id'] not in NPC.FACE
+                  and (p['who'], p['id']) not in L.RAWWORN_IDS]
+        self.assertEqual(len(models), len(set(models)))   # 1.62.0: a model's other hairstyles (gangpeds), dancer faces (npcwants)
         self.assertFalse(set(models) & set(HAND))
         for p in GEN:
             self.assertIn(p['kind'], ('cast', 'people'))
@@ -117,7 +132,7 @@ class Data(unittest.TestCase):
         """Every look has a head set, brows, a hairstyle with a colour (lashes on Lucia's side), and an outfit; a 'cast'
         look has hands and feet, a 'people' look no body (the player's own stays); one head per look (two head items of
         one head set at most), every kit in the game's form."""
-        for p in GEN:
+        for p in GEN_BUILT:                              # 1.64.0: not the hand-added experimental looks (no outfit)
             who = p['who']
             for g in ('face', 'hair', 'body', 'outfit'):
                 for k, s in p[g]:
@@ -145,8 +160,10 @@ class Data(unittest.TestCase):
         for who in L.WHO:
             seen = {}
             for (w, pid), p in L.PRESETS.items():
-                if w != who or pid == 'own' or p.get('src') == 'story' or p.get('community'):
-                    continue
+                if (w != who or pid == 'own' or p.get('src') == 'story' or p.get('community') or pid in NPC.SHARED
+                        or (w, pid) in L.EXPERIMENTAL_IDS):
+                    continue                     # 1.62.0: SHARED, told apart by their kits (test_gangpeds_162); 1.64.0:
+                    # the hand-added experimental looks (redneck17b-164) may share a head, told apart the same way
                 for k, _ in p['face']:
                     if role(who, k) == 'head' and k not in C.OWN[who]:
                         self.assertNotIn(k, seen, (pid, seen.get(k)))
@@ -174,7 +191,7 @@ class Data(unittest.TestCase):
     def test_size(self):
         """A compact module (the size the research note gives), loaded only with Character looks."""
         size = (ROOT / 'engine' / 'charlooksnpc.py').stat().st_size
-        self.assertLess(size, 450_000)
+        self.assertLess(size, 460_000)              # 1.62.0 (npcwants): the 21 club dancer face looks (FACE_VARIANTS)
         app = (ROOT / 'engine' / 'app.py').read_text(encoding='utf-8')
         self.assertNotIn('import charlooksnpc', app)
         self.assertFalse(re.search(r'^import charlooks\b', app, re.M))
@@ -267,16 +284,29 @@ class Api(unittest.TestCase):
         n = collections.Counter(p['who'] for p in GEN)
         self.assertEqual(lazy['more'], {'lucia': n['lucia'], 'jason': n['jason']})
         self.assertFalse(any(p.get('gen') for w in L.WHO for p in lazy['presets'][w]))
-        self.assertLess(len(json.dumps(lazy)), 40_000)
+        # 1.60.0 (nikolook): + Jason's kept copy's 'whole' (what Niko Bellic's recipe changes, for Put back byte for
+        # byte: about 1 KB here, an empty cache entry as null; a game-written save's own cache entries, 15 to 30 KB)
+        # 1.63.0 (lucskintoggle): the 'ownSkin' flag is now carried on every look that brings another character's skin
+        # (the confirmed looks too, so the opt-in box is offered), a few hundred bytes more; budget raised to match.
+        # 1.65.0 (cachecover): every look now carries a compact 'coverage' summary ({'full', 'parts'}, coverage_brief),
+        # a few KB over the hand-made looks here; budget raised to match.
+        self.assertLess(len(json.dumps(lazy)), 47_000)
         g = L.generated()
         for w in L.WHO:
             self.assertEqual([p for p in full['presets'][w] if p.get('gen')], g[w])
         x = next(p for p in g['lucia'] if p['id'] == 'ali')     # (Nicole until 1.59.1, now a community save's look)
-        self.assertEqual(set(x), {'id', 'name', 'model', 'src', 'gen', 'kind', 'faceOnly', 'tested', 'kits', 'parts', 'outfit', 'left'})
+        self.assertEqual(set(x), {'id', 'name', 'model', 'src', 'gen', 'kind', 'faceOnly', 'tested', 'kits', 'parts', 'outfit', 'left',
+                                  'npcOnly',                     # 1.60.0 (npcslot): pieces only NPCs can wear, a count
+                                  'skinUnsure',                  # 1.60.0 (npcskin): its skin may not match (Ali's has skin kits)
+                                  'ownSkin',                     # 1.63.0 (lucskintoggle): the Keep own skin box is offered
+                                  'coverage'})                   # 1.65.0 (cachecover): the cache-coverage summary ({'full', 'parts'})
         ali = L.PRESETS[('lucia', 'ali')]
         kits = [k if s == L.BASE else '%s.%s' % (k, s) for k, s in ali['outfit'] if s in L.OUTFIT_STATES]
         self.assertEqual(x['outfit']['kits'], ' '.join(kits))
-        self.assertLess(len(json.dumps(g)), 500_000)
+        # 1.60.0 (npcskin): 'skinUnsure' on 281 looks, 5 KB. 1.62.0 (gangpeds): 90 more looks (PTT Youngin$, San4San
+        # hairstyles), about 40 KB. 1.65.0: the catalogue kept growing, about 713 KB; plus (cachecover) a compact
+        # 'coverage' summary on every look, about 125 KB. The cap is a bloat guard (lazy-loaded, not on the first page).
+        self.assertLess(len(json.dumps(g)), 900_000)
         app = (ROOT / 'engine' / 'app.py').read_text(encoding='utf-8')
         self.assertIn("charlooks.read(b, lazy=True)", app)
         self.assertIn("path == '/api/charlooks/presets'", app)
@@ -291,7 +321,7 @@ const src = js.slice(js.indexOf('  // ---- Character looks'), js.indexOf('  // -
 const store = {};
 const ctx = {
   S: {items: {f: {charLooks: R}}, wd: {}, slot: 'f'}, esc: v => String(v ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c])),
-  ic: n => `<i:${n}>`, T: s => s, nf: new Intl.NumberFormat('en-US'), riskTag: r => `<risk:${r}>`, EXP: true,
+  ic: n => `<i:${n}>`, T: s => s, nf: new Intl.NumberFormat('en-US'), riskTag: r => `<risk:${r}>`, isAuto: () => false, testedBadge: k => `<tested:${k}>`, sign: r => `<sign:${r}>`, EXP: true,
   WD_EXP_GO: 'Turn on Experimental options', wd3Fold: (k, s, b) => `<fold ${s}>${b}</fold>`, wd3Problem: x => `<problem ${x.title}>`,
   ERR: {}, D: {}, draftOf: f => ctx.D, mdFreeSlot: () => '9dc7a0b3', ofLeft: () => 3, slotOf: () => ({file: 'f'}), toast: m => { ctx.last = m; },
   wdRender() {}, $: () => null, CSS: {escape: s => s}, localStorage: {getItem: k => store[k] ?? null, setItem: (k, v) => { store[k] = v; }},
@@ -329,6 +359,9 @@ const ids = h => [...h.matchAll(/data-act="cl-use" data-who="(?:lucia|jason)" da
   out.lastId = last.id;
   // the outfit of a generated look, as the Outfit editor takes it
   const nic = R.presets.lucia.find(p => p.id === 'nicole');
+  await A.onCharLooks('cl-outfit', {dataset: {who: 'lucia', id: 'nicole'}});
+  out.npcRefused = ctx.oe === undefined ? ctx.last : null;   // 1.60.0 (npcslot, GitHub #312): her pieces are NPC-only
+  nic.npcOnly = [];                                          // as if the player could wear them: added as before
   await A.onCharLooks('cl-outfit', {dataset: {who: 'lucia', id: 'nicole'}});
   out.outfit = ctx.oe;
   out.nicoleOutfit = nic.outfit;
@@ -392,6 +425,8 @@ class Picker(unittest.TestCase):
         self.assertEqual(json.loads(r['picked']), {'lucia': {'preset': r['lastId'], 'parts': ['face', 'hair', 'body']}})
         self.assertTrue(r['pickedShown'])
         nicole = L.PRESETS[('lucia', 'nicole')]
+        # 1.60.0 (npcslot, GitHub #312): her outfit is all pieces only NPCs can wear, so the free slot isn't offered
+        self.assertEqual(r['npcRefused'], 'This outfit uses pieces only NPCs can wear, so the game leaves a saved outfit slot empty. Use the NPC look instead.')
         self.assertEqual(r['outfit']['kits'], [list(k) for k in nicole['outfit'] if k[1] in L.OUTFIT_STATES])
         self.assertEqual((r['outfit']['label'], r['outfit']['flag'], r['outfit']['allowUnwritten']), ('cbe62f7c', 0, True))
         self.assertEqual(json.loads(r['own']), {'lucia': {'preset': 'own', 'parts': ['face', 'hair', 'body']}})
@@ -417,7 +452,13 @@ class Picker(unittest.TestCase):
         self.assertIn('data-wdx-chars-more', INDEX)
         self.assertIn("root.addEventListener('input', onInput)", INDEX)
         self.assertIn('presets: clSort(list).map(p => ({', APP)
-        self.assertIn("gen: !!p.gen, kind: p.kind || 'cast', faceOnly: !!p.faceOnly, model: p.model || ''", APP)
+        # each field the sheet reads, in the presets map's object (later fields, playersLabel and whole in 1.60.0, may
+        # sit between them: their order is not what this protects)
+        a = APP.index('presets: clSort(list).map(p => ({')
+        m = APP[a:APP.index('}))', a)]
+        for f in ("gen: !!p.gen", "kind: p.kind || 'cast'", "faceOnly: !!p.faceOnly", "skinUnsure: clSkinU(p)",
+                  "model: p.model || ''"):
+            self.assertIn(f, m)
 
 
 class Words(unittest.TestCase):
@@ -467,7 +508,7 @@ class GameData(unittest.TestCase):
         menu = json.loads(pathlib.Path(MENU[0]).read_text())
         by_model = json.loads((GAME / 'work/index/ped_models.json').read_text())['by_model']
         data = N.load_vars([GAME / 'work/npcall158/batches', GAME / 'work/npcplay157/vars', GAME / 'work/npcreskin157_vars',
-                            GAME / 'work/npcplay2_157/vars'])
+                            GAME / 'work/npcplay2_157/vars', GAME / 'work/gangpeds162/vars'])
         res = {}
         for e in menu:
             h = by_model.get(str(int(e['model'], 16)))
@@ -475,18 +516,27 @@ class GameData(unittest.TestCase):
                 res[e['model']] = '%x' % h['resource']
         names = N.model_names(menu, GAME / 'work/index', str(GAME / 'names/clean_names.tsv'))
         by_name = {names[e['index']]: e['model'] for e in menu if names[e['index']]}
+        for m, _ in N.EXTRA:                             # 1.62.0: models the menu lacks (PTT Youngin$)
+            by_name[m] = '%08x' % N.joaat(m)
+            res[by_name[m]] = '%x' % by_model[str(N.joaat(m))]['resource']
         fill = {k for w in N.FILL.values() for ks in w.values() for k in ks}
-        for p in GEN:
+        for p in GEN_BUILT:                              # 1.64.0: the hand-added experimental looks are not from ped data
             jo = p['model'][2:] if p['model'].startswith('0x') else by_name[p['model']]
             vs = data[res[jo]]
             have = {it['item'] for v in vs for it in v['items']}
+            # 1.61.0 (bones): a bald character's look keeps the player's own hair (gen_charlooksnpc BALD, OWN_HAIR);
+            # 1.64.0 (npcadds): a BIGBODY face-only look does the same when its data has no hairstyle (Francisco Delgado)
+            own = set(N.OWN_HAIR[p['who']]) if p['model'] in N.BALD | N.BIGBODY else set()
             for g in ('face', 'hair', 'body', 'outfit'):
-                self.assertFalse([k for k, _ in p[g] if k not in have and k not in fill], (p['id'], g))
+                self.assertFalse([k for k, _ in p[g] if k not in have and k not in fill | own], (p['id'], g))
             # no beard or stubble of Jason's that isn't the character's own (GitHub #312)
             self.assertFalse([k for k, _ in p['face'] if int(k, 16) in L._BEARD and k not in have], p['id'])
             kinds = G.classify(vs, {})
             fits = {f for _, i, _, f in N.heads(vs, kinds) if i in {k for k, _ in p['face']}}
-            self.assertEqual(fits, {'fr1' if p['who'] == 'lucia' else 'mr1'}, p['id'])
+            # 1.64.0 (npcadds): a BIGBODY look is a bigger-body (mb1/fb1) head on the player's body, face and hair only
+            expect = ({'mb1'} if p['who'] == 'jason' else {'fb1'}) if p['model'] in N.BIGBODY else \
+                {'fr1' if p['who'] == 'lucia' else 'mr1'}
+            self.assertEqual(fits, expect, p['id'])
 
     def test_generated_up_to_date(self):
         r = subprocess.run([sys.executable, '-I', str(ROOT / 'tools' / 'gen_charlooksnpc.py')] + GEN_ARGS + ['--check'],

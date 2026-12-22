@@ -280,7 +280,9 @@ export function create(ctx = {}) {
   function m3dOf(C, x) {
     // the page's own reading of the full manifest first (the files its viewer loads), else the split's
     const pg = C.page?.[x.id];
-    if (pg?.src?.web) return {web: pg.src.web, hd: pg.src.hd || null, hdp: pg.src.hdp || hdpOf(C, x), tint: pg.tint ? rgbCss(pg.tint) : null, layer: pg.layer || '', hides: pg.hides || [], hair: !!pg.hair};
+    // (1.61.0) the page's HD+ answer wins when it has one, null included: a printed garment has no HD+ file (its hd
+    // file is the printed one), so an older split's HD+ file without the prints never stands in for it
+    if (pg?.src?.web) return {web: pg.src.web, hd: pg.src.hd || null, hdp: 'hdp' in pg.src ? pg.src.hdp || null : hdpOf(C, x), tint: pg.tint ? rgbCss(pg.tint) : null, layer: pg.layer || '', hides: pg.hides || [], hair: !!pg.hair};
     if (x.src) return {web: x.src.web, hd: x.src.hd || null, hdp: x.src.hdp || null, tint: x.tint, layer: x.ly, hides: x.hides, hair: x.hair};
     const w = Array.isArray(x.w) ? srcOf(C.base, x.w[0], x.w[1]) : null;
     if (!w) return null;
@@ -480,8 +482,11 @@ export function create(ctx = {}) {
     if (!c || c.problem) return [];
     const out = [];
     const kitsOf = list => (Array.isArray(list) ? list : []).map(k => [k?.id ?? k?.[0], k?.state ?? k?.[1]]);
+    // 1.60.0 (npcdress): an NPC look's face, hair and skin in the outfit worn (/api/outfit-editor's lookPieces) aren't
+    // clothes: Wearing now leaves them out, and Wear it now keeps them in the save
+    const look = new Set(Array.isArray(c.current?.lookPieces) ? c.current.lookPieces : []);
     if (c.current) out.push({id: 'save:current', who, source: 'save', name: 'Wearing now', game: false, tags: [],
-      outfit: outfitOf(who, kitsOf(c.current.kits), {slot: c.current.slot}), hd: null, thumb: null, current: true});
+      outfit: outfitOf(who, kitsOf(c.current.kits).filter(k => !look.has(k[0])), {slot: c.current.slot}), hd: null, thumb: null, current: true});
     (Array.isArray(c.slots) ? c.slots : []).forEach((s, i) => {
       if (!s || !HEX8.test(s.slot || '')) return;
       // the game's own name for the slot, unless it is the generic "Outfit" (then its number, as the Outfit editor says)

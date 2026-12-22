@@ -125,9 +125,12 @@ class Looks(unittest.TestCase):
                 self.assertEqual(set(s['worn']) & hair, drawn, pid)            # her own story style: not worn, as hers
                 self.assertEqual(set(s['cache']), drawn, pid)
                 self.assertEqual(go(out, **c), (out, []), (pid, parts))
+                # 1.60.0 (piercings): this base holds the row beside Chapter 2 waves (the bad shape), so Put back gives
+                # her records back and leaves the row out (test_piercings_160 has a base whose row comes back)
                 back, blog = go(out, restore=own)
-                self.assertEqual(back, b, (pid, parts))
-                self.assertEqual(blog[0]['styleRow'], 'back')
+                self.assertEqual(fl.Save(back).text(L.LOOKS), fl.Save(b).text(L.LOOKS), (pid, parts))
+                self.assertEqual(rows(back), {**before, 'style': []}, (pid, parts))
+                self.assertEqual((blog[0]['styleRow'], blog[0]['styleItem']), ('left', '1b4dbfc8'))
 
     def test_face_or_body_alone_leave_it(self):
         b = base()
@@ -142,7 +145,9 @@ class Looks(unittest.TestCase):
         self.assertEqual(rows(out), rows(b))
         for pid in ('mandy', 'andy'):
             self.assertFalse(L.cuts_style('lucia', L.PRESETS[('lucia', pid)], ['face', 'body']))
-        self.assertFalse(L.cuts_style('jason', L.PRESETS[('jason', 'hitman')], list(L.PARTS)))   # a community save's
+        # 1.60.0 (nikolook): Niko Bellic is now the recipe confirmed on a PS5, which takes Jason's row out (until then
+        # a community save's look that kept it)
+        self.assertTrue(L.cuts_style('jason', L.PRESETS[('jason', 'hitman')], list(L.PARTS)))
         self.assertTrue(L.cuts_style('jason', L.PRESETS[('jason', 'cal')], ['hair']))
 
     def test_a_row_naming_the_looks_hair_stays(self):

@@ -6,7 +6,9 @@ test_bodysliders_158 (the table, the pick's checks, what a pick does to a record
   byte (on the small synthetic save, and on game-written saves when they are on this machine);
 - a request is checked strictly (the pick, the size, what may go with what) and the Experimental gate holds;
 - the page's body code reader takes a real code only (length, prefix, known kits, one per control) and never throws;
-- the page shows the sliders in Character looks and in NPC swap, behind the Experimental gate, says "Not tested yet",
+- the page shows the sliders in their own Body sliders section (1.62.0; Character looks and NPC swap link there,
+  test_bodysliders_162), behind the Experimental gate, says "Experimental" and
+  "Tested on PS5" (1.60.0: confirmed by players, test_bodysliders_tested_160),
   names no fork, stages a pick and a take-out with the kept size, and every new string is in all 14 languages."""
 import pathlib
 import sys
@@ -253,8 +255,8 @@ const src = js.slice(js.indexOf("  // ---- EXPCODES' FORK: CHARACTER GLITCHES"),
 const store = {}, calls = [];
 const box = {value: ''};
 const ctx = {
-  S: {items: {f: {charLooks: R}}, wd: {who: 'lucia', exp: false}, slot: 'f', tab: 'npcswap'}, esc: v => String(v ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c])),
-  ic: n => `<i:${n}>`, T: s => s, nf: new Intl.NumberFormat('en-US'), riskTag: r => `<risk:${r}>`, expMark: () => '<exp>', sign: k => `<sign:${k}>`,
+  S: {items: {f: {charLooks: R}}, wd: {who: 'lucia', exp: false}, slot: 'f', tab: 'npcswap', keep: {}}, esc: v => String(v ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c])),
+  ic: n => `<i:${n}>`, T: s => s, nf: new Intl.NumberFormat('en-US'), riskTag: r => `<risk:${r}>`, isAuto: () => false, testedBadge: k => `<tested:${k}>`, expMark: () => '<exp>', sign: k => `<sign:${k}>`,
   wd3Fold: (k, s, b) => `<fold ${s}>${b}</fold>`, wd3Problem: x => `<problem ${x.title}>`, ERR: {}, D: {}, draftOf: f => ctx.D,
   mdFreeSlot: () => '9dc7a0b3', ofLeft: () => 3, slotOf: () => ({file: 'f', applied: null}), toast: m => { ctx.last = m; },
   wdRender() { calls.push('wdRender'); }, renderPending() {}, renderCounts() {}, $: q => (/cl-sl-code/.test(q) ? box : null), $$: () => [], CSS: {escape: s => s},
@@ -264,7 +266,7 @@ const ctx = {
   document: {addEventListener() {}, activeElement: null, body: {}}, main: {querySelector: () => null}, mmJoaat: t => t, navigator: {},
   JSON, Object, Array, Number, String, console, Promise, Set, Map, Math, Date,
 };
-vm.runInNewContext(src + '\nthis.api = {panelNpcSwap, wdCharLooksStage, onCharLooks, onCharLooksSlider, clReview, clSent, clEdit};', ctx);
+vm.runInNewContext(src + '\nthis.api = {panelNpcSwap, panelBodySliders, wdCharLooksStage, onCharLooks, onCharLooksSlider, clReview, clSent, clEdit};', ctx);
 const A = ctx.api, out = {}, s = {file: 'f', applied: null};
 const SL = R.sliders, cv = SL.find(x => x.name === 'Chest: volume'), wb = SL.find(x => x.name === 'Weight: butt');
 const slider = (x, i) => ({dataset: {who: 'lucia', clSlider: x.id}, value: String(i), parentElement: {querySelector: () => ({})}});
@@ -272,6 +274,7 @@ const slider = (x, i) => ({dataset: {who: 'lucia', clSlider: x.id}, value: Strin
   ctx.S.wd.clSl = {lucia: true};
   out.offNs = A.panelNpcSwap(s);
   out.offCl = A.wdCharLooksStage(s, 'lucia');
+  out.offBody = A.panelBodySliders(s);
   A.onCharLooksSlider(slider(cv, cv.opts.length - 1), true);                 // Experimental options off: nothing staged
   box.value = 'SGBODY1-' + cv.opts[0][1];
   await A.onCharLooks('cl-sl-paste', {dataset: {who: 'lucia'}});
@@ -285,6 +288,7 @@ const slider = (x, i) => ({dataset: {who: 'lucia', clSlider: x.id}, value: Strin
   out.review = A.clReview(ctx.D.charLooks, 'f');
   out.ns = A.panelNpcSwap(s);
   out.cl = A.wdCharLooksStage(s, 'lucia');
+  out.body = A.panelBodySliders(s);
   await A.onCharLooks('cl-use', {dataset: {who: 'lucia', id: 'andrea'}});   // a look picked keeps the sliders
   out.withLook = A.clEdit(ctx.D.charLooks);
   await A.onCharLooks('cl-unpick', {dataset: {who: 'lucia'}});
@@ -323,23 +327,28 @@ class Page(unittest.TestCase):
         cls.r = json.loads(proc.stdout)
         cls.size = cls.read['characters']['lucia']['own']['size']
 
-    def test_in_both_places(self):
-        for k in ('ns', 'cl'):
+    def test_in_their_section_and_linked(self):
+        for k in ('ns', 'cl'):                                                    # 1.62.0: the old places link there
+            self.assertNotIn('class="cl-sliders"', self.r[k], k)
+            self.assertIn('data-act="ns-body" data-who="lucia"', self.r[k], k)
+        for k in ('body',):
             h = self.r[k]
             self.assertIn('class="cl-sliders"', h, k)
-            self.assertIn('<risk:experimental><risk:caution></div>', h, k)
+            self.assertIn('<span class="risk caution"><sign:caution>Experimental</span><tested:bodySliders></div>', h, k)
+            card = h[h.index('class="cl-sliders"'):]
+            self.assertNotIn('<risk:', card[:card.index('</section>')], k)          # 1.60.0: tested on PS5, no caution tag
             self.assertIn('data-cl-slider="%s"' % self.read['sliders'][0]['id'], h, k)
             self.assertIn('Copy my body code', h, k)
             self.assertNotIn('My Mods', h, k)
             self.assertNotIn('expcodes', h, k)
         ns = self.r['ns']
-        self.assertLess(ns.index('Who should Lucia look like?'), ns.index('class="cl-sliders"'))
-        self.assertLess(ns.index('class="cl-sliders"'), ns.index('id="ns-adv"'))   # Advanced stays last
+        self.assertLess(ns.index('Who should Lucia look like?'), ns.index('class="callout info bs-link"'))
+        self.assertLess(ns.index('class="callout info bs-link"'), ns.index('id="ns-adv"'))   # Advanced stays last
         self.assertIn('2 body sliders set', ns)                                      # who is changing says so
         self.assertNotIn('Lucia’s own look goes back when you save.', ns[:ns.index('Who should Lucia look like?')])
 
     def test_gate(self):
-        for k in ('offNs', 'offCl'):
+        for k in ('offBody',):
             sl = self.r[k][self.r[k].index('class="cl-sliders"'):]
             self.assertIn('type="range"', sl)
             self.assertIn('disabled', sl.split('<input type="range"')[1].split('>')[0])
@@ -352,14 +361,14 @@ class Page(unittest.TestCase):
         want = {cv['id']: cv['opts'][-1][1], wb['id']: wb['opts'][0][1]}
         self.assertEqual(self.r['edit'], {'lucia': {'shape': want}})
         self.assertEqual(self.r['kept'], ['f|lucia'])                                # the own look kept before the first
-        self.assertEqual(self.r['review'], [{'label': 'Lucia: 2 body sliders', 'plain': 'Experimental, not tested yet'}])
+        self.assertEqual(self.r['review'], [{'label': 'Lucia: 2 body sliders', 'plain': 'Experimental, tested on PS5 by players'}])
         self.assertEqual(self.r['withLook']['lucia']['shape'], want)
         self.assertEqual(self.r['withLook']['lucia']['preset'], 'andrea')
         self.assertEqual(self.r['unpicked'], {'lucia': {'shape': want}})
         self.assertEqual(self.r['cleared'], 'null')
         self.assertEqual(self.r['wipe'], {'lucia': {'shape': {cv['id']: '', wb['id']: ''}, 'size': self.size}})
         self.assertIn('SGBODY1', self.r['badToast'])
-        self.assertEqual(self.r['sent'], {'label': 'Lucia: 2 body sliders', 'value': 'Experimental, not tested yet'})
+        self.assertEqual(self.r['sent'], {'label': 'Lucia: 2 body sliders', 'value': 'Experimental, tested on PS5 by players'})
 
     def test_engine_takes_the_staged_wipe(self):
         """What the page stages for "Take every slider out" is a request the engine takes."""
@@ -375,12 +384,13 @@ class Strings(unittest.TestCase):
 
     def test_every_language(self):
         names = [s['name'] for s in L.SLIDERS if not s['name'].startswith('Other: ')]
-        self.assertEqual(len(names), 32)
+        self.assertEqual(len(names), 35)
         intro = [k for k in json.loads((ROOT / 'ui' / 'i18n' / 'de.json').read_text('utf-8')) if k.startswith('The game’s own body controls for ')]
         self.assertEqual(len(intro), 2)
         for code in LANGS:
             d = json.loads((ROOT / 'ui' / 'i18n' / (code + '.json')).read_text(encoding='utf-8'))
-            for k in self.EN + names + intro + ['Other', 'taken out', 'in the save', 'Experimental, not tested yet']:
+            for k in self.EN + names + intro + ['Other', 'taken out', 'in the save', 'Experimental, tested on PS5 by players',
+                                                   'Tested on a PS5 by players: the body changed in the game with no problems. Not tested on an Xbox yet. Keep a backup of your save.']:
                 self.assertTrue(d.get(k), (code, k))
                 self.assertEqual(k.count('{0}'), d[k].count('{0}'), (code, k))
                 self.assertNotIn('—', d[k], (code, k))

@@ -331,13 +331,18 @@ class Page(unittest.TestCase):
         self.assertIn('Priority comes with the GarlicSaves account you sign in with.', JS)
 
     def test_no_priority_upsell(self):
+        # "Skip the free queue" (waitSupport) is the honest free pool path (pairing handshake only, no payment, the
+        # VIP note says it does not speed up the queue or give priority), so the bar is a paid "skip the queue" offer,
+        # not that free heading
         self.assertNotRegex(JS, re.compile(r'donate/priority|/donate\b|gift-priority|get priority|buy priority|upgrade to priority|'
-                                           r'renew priority|skip the (free )?queue', re.I))
+                                           r'renew priority|skip the queue', re.I))
         # 1.60.0 (GitHub #344): the words for an account GarlicSaves says has Priority already, never an offer
         import test_prioroute_160 as pr
+        import test_priokeep_1593 as pk                                          # 1.59.3: where what is known came from
         for text in re.findall(r"'([^'\n]*Priority[^'\n]*)'", JS):
             self.assertIn(text, (' <span class="chip gs-priority">Priority</span>',
-                                 '<p class="note">Priority comes with the GarlicSaves account you sign in with.</p>') + pr.NEW_TEXTS, text)
+                                 '<p class="note">Priority comes with the GarlicSaves account you sign in with.</p>') + pr.NEW_TEXTS
+                          + pk.NEW_TEXTS, text)
         self.assertIn("g.priority === true ? ' <span class=\"chip gs-priority\">Priority</span>'", JS)
 
     def test_sign_out_button_and_waiting_for_a_task(self):
@@ -364,7 +369,7 @@ class Page(unittest.TestCase):
         self.assertIn('data-act="signin" ${s.retryIn ? \'disabled\' : \'\'}', SIGNIN_VIEW)
 
     def test_new_texts_in_every_language(self):
-        self.assertEqual(len(LANGS), 14)
+        self.assertEqual(len(LANGS), 15)
         for t in NEW_TEXTS:
             self.assertIn(t.replace('{0}', '${') if '{0}' in t else t, JS.replace('${s.waitLeft}', '${').replace('${Math.max(1, n)}', '${')
                           .replace('${Math.ceil(n / 60)}', '${'), t)

@@ -47,7 +47,7 @@ class FakeGarlicSaves:
         self.jobs, self.posts, self.checks, self.downloads, self.deletes = {}, 0, 0, 0, []
         self.lock = threading.Lock()
 
-    def __call__(self, args, timeout=320, key=True, data=None, stall=None, cwd=None):
+    def __call__(self, args, timeout=320, key=True, data=None, stall=None, cwd=None, floor=1, stop=None):
         url = next(a for a in reversed(args) if str(a).startswith('http'))
         with self.lock:
             if args[:2] == ['-X', 'DELETE']:
@@ -468,7 +468,7 @@ class Page(unittest.TestCase):
 
     def test_every_new_text_in_14_languages_without_dashes(self):
         langs = sorted((ROOT / 'ui' / 'i18n').glob('*.json'))
-        self.assertEqual(len(langs), 14)
+        self.assertEqual(len(langs), 15)
         for f in langs:
             d = json.loads(f.read_text('utf-8'))
             for k in self.NEW:

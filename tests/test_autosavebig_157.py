@@ -221,7 +221,7 @@ class Card(unittest.TestCase):
                 'Your edits to the Autosave weren’t saved: they would make it too big for the PS5.',
                 'Your other saves are saved and ready to send.']
         files = sorted((ROOT / 'ui' / 'i18n').glob('*.json'))
-        self.assertEqual(len(files), 14)
+        self.assertEqual(len(files), 15)
         self.assertIn('tr', [f.stem for f in files])
         for f in files:
             d = json.loads(f.read_text('utf-8'))
@@ -288,6 +288,10 @@ class Page(unittest.TestCase):
 
         def cash(v):
             pg.wait_for_selector('input[data-edit="money"]')
+            more = pg.locator('details.mx-more:not([open]) > summary')   # the redesign folds cash under More places money is kept
+            if more.count():
+                more.first.click()
+                pg.wait_for_timeout(100)
             inp = pg.locator('input[data-edit="money"]').nth(1)
             inp.fill(str(v)); inp.dispatch_event('input'); inp.dispatch_event('change')
             pg.wait_for_timeout(300)

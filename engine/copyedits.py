@@ -317,7 +317,7 @@ def _garage(dst, choice, skipped):
         if 'standout' in a:
             skipped.append({'part': 'garage', 'label': 'Standout vehicles', 'why': 'standout_needs_spot'})
             continue
-        a = {k: v for k, v in a.items() if k != 'spot'}
+        a = {k: v for k, v in a.items() if k not in ('spot', 'spotAuto')}   # spotAuto: the page's First free spot there
         m = hexid(a['model'])
         if not a.get('slotModel') and not a.get('police') and m in (have_editions if a.get('edition') else have_models):
             continue                                            # that save has it: garage.py would skip it (as items do)
@@ -328,8 +328,13 @@ def _garage(dst, choice, skipped):
     if adds:
         out['add'] = adds
     if give:
-        # a garage removal (garage.py REMOVING A GARAGE) is one save's own: it is never copied
-        out['properties'] = dict({k: x for k, x in (choice.get('properties') or {}).items() if k != 'remove'}, give=give)
+        # a garage removal (garage.py REMOVING A GARAGE) and the out-of-order-safehouse recovery (RECOVERY, #544) are
+        # one save's own: they are never copied. The per-item confirm giveStory (#544) is kept only for the pids still
+        # being given here.
+        story = [hexid(x) for x in ((choice.get('properties') or {}).get('giveStory') or [])]
+        story = [p for p in give if p in story]
+        out['properties'] = dict({k: x for k, x in (choice.get('properties') or {}).items() if k not in ('remove', 'recover', 'giveStory')},
+                                 give=give, **({'giveStory': story} if story else {}))
     # the tracker removal (garage.py TRACKER REMOVAL) goes to a save it can still be written to: not one with Randy's
     # mission done, the values in already, or no showroom contact yet. The red-tag repair (untag) and the tracker
     # removal of one car (untrack) and the mods of a parked car (mods) name one save's own cars by record id, so like
@@ -345,7 +350,7 @@ def _garage(dst, choice, skipped):
     # Keep the opt-in for experimental edition cars and added-car customizations that survive the copy.
     if choice.get('experimental') is True and any(
             (a.get('edition') and hexid(a['model']) in exp_editions)
-            or a.get('mods') or a.get('siren') or a.get('owner') for a in adds):
+            or a.get('mods') or a.get('siren') or a.get('owner') or 'bulletproof' in a for a in adds):
         out['experimental'] = True
     # 1.54.0 (GAME VARIANTS, POLICE SPEC): a car with only a game data record, a police look new in 1.54.0 and the police
     # spec of a model no PS5 has shown it on keep the opt-in they were made with
@@ -381,7 +386,7 @@ def _try(dst, edits, limit=None):
     refusal's code."""
     try:
         out, _ = savedit.apply(dst, edits)
-        if limit is not None and len(out) > limit:
+        if limit is not None and savedit.autosave_size(out) > limit:   # as app.patch_prepare counts it (1.60.0)
             return 'autosave_too_big'
         return None
     except money.SaveError as e:

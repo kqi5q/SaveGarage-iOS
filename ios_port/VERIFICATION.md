@@ -29,3 +29,9 @@ Use disposable synthetic story saves and a clean simulator. Passing the build do
 - Apply the official 1.59.1 → 1.59.3 delta without changing the iOS bridge or vendored console helpers. The 1.59.3 service-response fix does not establish a cause for the separate local iOS save error.
 - Re-run local save transport, export staging, mocked sign-in including an unavailable-service response, and the native simulator Files save and reopen before releasing this version.
 - Live account checks, physical iPhone checks, and compatibility with GarlicTransfer's import are separate from the simulator. The existing local export is still a standalone decrypted slot.
+
+## 1.67.0 candidate — local editor and interface update (2026-12-22)
+- Pinned the official v1.67.0 engine, UI, assets and offline test suite (ebad89a7f68daa5a670082b6d8c63e228e199aa1), preserving the existing iOS native shell, bundle ID, local export bridge, and iOS device-approval transport with TLS verification.
+- Retained the prior iOS port's vendored console helpers. No new console discovery, pairing, entitlement, key or encryption implementation is enabled or tested. The existing iOS discovery restriction remains.
+- Verified locally on Linux: compile/import, patched UI hook applicability, four save-transport JS tests, five mock sign-in transport tests, three mock account state tests; 205 representative offline engine tests ran (186 passed, 19 skipped). This is not an iOS build or device run.
+- Pending: macOS GitHub Actions build, simulator cold launch/import/edit/Files export/reopen, physical iPhone, and real account. Synthetic fixtures only. Do not overwrite a console save for this candidate.

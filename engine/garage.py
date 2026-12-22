@@ -258,6 +258,17 @@ PLATES (how the game lays one out, and what a plate written here may be)
   ("PARTYGRL"); 1 to 3 characters left of the emblem and 1 to 3 right of it. A car the Garage adds with a record gets
   DONOR_PLATE "SAV  GAR" (Save Garage) unless the add names a plate: garagedata.py's donor records hold "SGARAGE " as a
   template, and a plate is always written over it.
+  EXACT POSITIONS (1.61.0; Discord 1577829112821583902, 1580131031313547345: spaces and blank plates, neok182's
+  "2F# #2F" showed in the game with the # as a space): a plate given as 8 characters is the plate's 8 positions as
+  typed, a space a blank position anywhere but the 8th ("  AB  CD", " 1986  F" as the zombie bike's game plate, "ODQ
+  2250" as the game's own). The 8th blank is plate_ends_blank (the game shows the car's registered plate instead, as
+  above). Every 8-character plate the halves rules take lays out the same 8 bytes, so nothing written before changes;
+  a character under the emblem is allowed, as the game's own "ODQ 2250" and the PS5-tested "PARTYGRL" have one.
+  BLANK PLATE (1.61.0, EXPERIMENTAL): a plate of only spaces is written as 8 spaces (PLATE_BLANK), only with the
+  edit's "experimental": true (experimental_only without it). No game-written save has one (the owner's 20 saves, 6
+  session backups and the community saves of research/swapsaves-159: every record holds a plate, the placeholder or
+  a plate word's plate; none is all spaces), and the 8th position is blank, so the game may show the car's registered
+  plate instead: not tested on a PS5. read() shows it as 8 spaces, state 'set', reverts true.
   PLATE WORD (6 Dec 2026, PS5 Pro, system software 14.40.00.05): a record's tag-1 word list can hold a plate_text word
   (slot a622a940, the game's 923 words are garageplates.PLATE_TEXT_WORDS, from the item database), each standing for a
   fixed plate string (8ef0e7d4 = "BN8  21X"). The game shows that plate and writes it back over the tag-7 bytes, so a
@@ -285,6 +296,11 @@ CHOOSING A SPOT
   spot of the properties the save owns (or gets in the same edit) is used: garages before story safehouses before
   edition garages, a garage_02 from spot 1 (where the game parks), the rest from spot 0. A safehouse's ambient
   parking (story cars parked by the game) and impound lots are never chosen without "experimental".
+  1.60.0 (Discord, _sandyyshores_, 1.59.5: the page showed one spot for "First free spot", saving took another one,
+  which a replacement's freed spot needed, and the whole save was refused with spot_taken): every spot an add, a
+  replacement or a shared car names is held for it before a car without a spot is placed, whatever their order in the
+  list. "spotAuto": true with "spot" is a car the page placed itself (its First free spot): it goes to that spot while
+  it is free, else to the first free garage spot (never parking), and the save is refused only when no spot is left.
 
 CHECKED BEFORE AND AFTER (refused with FeatureError, nothing written)
   garage_layout: the inventory isn't shaped as the game writes it (InventoryId, list columns and their order, equal
@@ -323,7 +339,9 @@ CHECKED BEFORE AND AFTER (refused with FeatureError, nothing written)
     not_supported_yet: upgrades (engine, transmission, turbo, nitrous ...) and trunk sizes other than the model's own. Plates (PLATES above): plate_characters, a character other than A-Z, 0-9 and the spaces between the
     halves (lower case too); plate_too_long, more than 3 characters on a side of the emblem (or more than 8 without a
     space); bad_plate, any other plate that doesn't fit the layout: not a string, nothing left of the emblem, a space at
-    the start or the end, a third group, or the game's placeholder "BOB  RU" (its halves BOB and RU in any layout).
+    the start or the end, a third group, or the game's placeholder "BOB  RU" (its halves BOB and RU in any layout);
+    plate_ends_blank, 8 characters whose 8th is a space (EXACT POSITIONS); experimental_only, a blank plate without
+    "experimental": true (BLANK PLATE).
     read_only: a plate edit of a car whose plate the save doesn't hold as above. stale_item: a plate edit whose car or
     old plate isn't in this save. guid_overflow: no room for new GUIDs under the save's own prefix. autosave_too_big:
     with "autosave": true, the result would pass savedit.AUTOSAVE_MAX (2,080,000 bytes), the limit app.py holds every
@@ -673,6 +691,39 @@ TRUNKS OF ADDED CARS (1.57.0; Discord, lurannh, PS5: a heist bag wouldn't go in 
   added before that is offered the model's size in one click on the Trunks tab, as any car without a trunk row. A
   shared car (SHARED CARS) whose code has no trunk row (a car added before 1.57.0, or a police look) gets the model's
   own trunk the same way (vehicleshare.prepare). NOT TESTED ON A CONSOLE in this form: the row is the plain car's.
+  GARAGEREFUSE (1.60.0; Discord, bester017, 1.59.5: "garage: refused (garage.py line 3910)", save_bad_request, after
+  giving every car a 10-slot trunk). A trunk edit sends the whole trunk: the page copies the rows the save holds (each
+  bag and its loot) into it, and _trunk_spec refused any quantity above TRUNK_QTY_MAX (99) or an item 0, so one bag of
+  the save with more than 99 of something failed the whole edit, every other car's and section's changes with it.
+  Now a quantity outside 1 to 99, or an item 0 (_trunk_odd), parses, and _apply_trunks writes it only when the car's
+  trunk holds that very row already (_trunk_over: the same item and quantity, in the same bag), so the save's own cargo
+  goes back as it was. Any other such row leaves that car's trunk as it is, with a log line ('skipped': 'qty_over',
+  'over': the rows) the Save edits card shows, and the rest of the edit is written. The page never writes one itself:
+  its quantity fields stay 1 to 99, and a bag over 99 says it is kept as the save has it.
+  TRUNKLESS MODELS (1.60.0; Discord, drakovich_, 1.59.5, PS5: 10-slot trunks written on a Carbon RS, an SFB 1000 and
+  a Brigade, and none of them could stow a bag in the game). The game gives a model a trunk from its data: the default
+  contents of its vehicle item, or its storage type (model_info 90fd77d1), and every bike, boat, aircraft, trailer and
+  train has storage type 0 and no trunk in its contents; the Brigade and the other work and emergency vehicles have no
+  trunk in their contents either (dev_scratch/research/trunkgap-157.md: only the Stockade, Guardian TX2, '95 Bison
+  and '92 Patriot do outside the car classes; GAME_TRUNK_OTHER). The Trunks tab offered
+  every size on every car, so a trunk row went under such a car and the game did nothing with it. game_trunk(model) is
+  the size the game gives (MODELS' trunk, or GAME_TRUNK_OTHER for the four non-car models the item database sizes), 0
+  for none; read() gives it per car and per catalogue model ('trunkGame'). Without experimental, _apply_trunks adds no
+  trunk row under a car whose model gets 0: that car is left as it is with a log line ('skipped': 'no_trunk',
+  'vehicle') the Save edits card shows, and the rest is written. A trunk row the car has already (another tool, an
+  earlier version) can still be edited or removed. The Trunks tab says the model has no trunk and offers the sizes only
+  with Experimental on.
+  TRUNK16 (1.60.0, EXPERIMENTAL; GitHub #382 by LeeXDA21, the size pull request #227 had). A 16-slot trunk:
+  vehicle_trunk_storage_16 in the trunk row's item (the row the other sizes are, slotid_trunk, eq False), its bags at
+  slotid_trunk_slot_0 to _15. LeeXDA21 tested it on a retail PS5 with a Pegassi Piccia Furia (2 slots from the game, 16
+  written): the save loaded, the game showed Storage (16/16), bags came out and went back, all 16 stayed through a new
+  manual save and a reload, and all 16 sold. Only 10 bags stayed on the ground at once (the other 6 of 16 taken out
+  vanished): a limit on loose bags in the world, not the trunk's, which the Trunks tab says. No game-made car has more
+  than 10 slots, so 16 is never an add's "trunk" (TRUNK_ITEM) and only the Trunks tab writes it ("trunks", "trunkEdit";
+  TRUNK_CATALOG 'sizesExp'). Without experimental, _apply_trunks leaves a car's trunk as it is when the edit makes it
+  16 slots or puts a bag in a slot past the tenth of a trunk that isn't 16 slots already, with a log line ('skipped':
+  'trunk16', 'vehicle') the Save edits card shows; the rest is written. A trunk that is 16 slots already is edited as
+  any other. TRUNKLESS MODELS' rule comes first: no trunk row on a model the game gives none without experimental.
 
 STANDOUT VEHICLES (add with "standout": "<preset>", only with "experimental": true; pull request #92 by DKSus17, 1.51.0)
   The game's standout looks of ordinary cars, 54 of them, from DKSus17's research: standoutdata.py, generated by
@@ -721,6 +772,28 @@ GAME CONFIGURATION LOOKS (add with "standout": "<key>", only with "experimental"
   own id joaat("cometretro_config_<n>"). read() lists them with the standouts ("look": true, "config": the configuration
   number, which the 3D view and the Mod shop show). The model itself is garage_seen but never owned in a game-written
   save, so neither the plain car nor these looks have been seen on a PS5.
+
+A PARKED CAR'S CONFIGURATION (1.62.0; Discord, mavisxe: "Config 2" on Donnie's Blista loaded in the game as before)
+  Nothing here writes a configuration for a car the save already has, and nothing ever did: the Mod shop's and the car
+  studio's "Look" list (Game configuration N) only picks the configuration the 3D view draws (app.js geSource, E.cfg),
+  which no edit reads. The page now says so beside the list (app.js geCfgSel). What the game keeps, read again for
+  1.62.0 on the 21 game-written saves on the development machine (A0 to B7b, SARC0000 to SARC0005;
+  tests/test_vehconfig_162.py): no configuration number. A record is (size, 0, 10, 1, the spec word, the model, its
+  number, the part words, the plate), and the spec word is <model>_base_spec (188 of 189 named records; one police
+  spec) whatever the configuration. A configuration is its part words: 25 of the 35 cars are within 1 to 25 words of
+  one of their model's configurations (tulip 13, stanier 20, baller8 17 ...; the marker 41c9fac3, which the game never
+  writes, is the most common difference), so the game builds a car from a configuration once and keeps the words.
+  124 of 153 rows hold OriginalPresets 0; the other 29 hold a configuration's NAME, not a number: the game's
+  configuration records (struct 51019114) carry a name hash at +8 (sixng find-u32 and meta on packs.rpf), and
+  25adc6c8 is the '80 Impaler's configuration 5, 8ef66517 the Dominator buggy's 4 (the Ultimate Edition car),
+  cbdec502 a '90 Elegy configuration (the GTA+ car), each on a car whose words are that configuration's. So a story or
+  edition car carries the name of the configuration it was built from beside the words. Configurations of one model
+  differ in about a hundred words (the '85 Blista's 0 and 2: 107), nine in ten of them in no Mod shop slot (paint, trim
+  and interior words); no game-written save shows an owned car changing configuration; vehicles.json has no
+  configuration names (SixNG drops the field); and nothing shows whether the game rebuilds a car from a named preset or
+  from its words. So what the game would do with a parked car's words (and name) swapped for another configuration's
+  isn't known, and no such write is offered. To change a car, change its parts (MODS); a whole configuration goes in
+  only as a new car (GAME CONFIGURATION LOOKS, the police looks), the way the game builds one.
 
 GAME VARIANTS (1.54.0; garagevariants.py, generated by tools/gen_garagevariants.py; EXPERIMENTAL, NOT TESTED ON A PS5)
   The game's vehicle variants Save Garage didn't offer, from the game's own vehicle data and someasshole's standout
@@ -790,7 +863,8 @@ POLICE SPEC (GitHub #155, ALT-F4-sudo; 1.54.0)
   worked out the record's CRC-32 again: on a PS5 traffic yielded to its siren. Neon Tide's PS5 test of its "police
   build" (the same spec) says such a car takes no fuel and no mods. Save Garage writes it two ways, the row keeping
   the model's own item and nothing else changing: an add with "policeSpec": true (the build's spec word replaced,
-  _with_spec; with a police look or variant too), and "specs": [{"key", "police": bool}] for a car parked in a garage
+  _with_spec; with a police look or variant too; a "replace" takes "policeSpec" the same way since 1.60.0, the
+  freed spot filled by that add), and "specs": [{"key", "police": bool}] for a car parked in a garage
   spot whose record names its model and the model's base or police spec (read() policeSpec, specEdit, specWhy),
   switched in place (_apply_specs: the spec word and the CRC-32, read back). The Bison 1800 is PS5-tested
   (POLICE_SPEC_PS5) and needs no "experimental"; every other model's police spec does (switching back to the base spec
@@ -966,6 +1040,29 @@ MODS ("mods": [{"key": record id, "set": {slot: part | null}}], and "mods": {slo
   slot), window tint and paint (above), the body kit, and the brake discs (none of their items has a shop name).
   Also not known: whether tyre lettering of one tyre brand shows on another brand's tyre (the shop's lettering names a
   brand: Red Litebeam, White Zenshin).
+  1.60.0 SLOTS (EXPERIMENTAL, NOT TESTED ON A PS5; tools/gen_garagemods.py 1.60.0 ADDITIONS, the findings in
+  dev_scratch/research/modfinds-160/README.md):
+  * tail light tint (light_tint_rear), the headlight tint's twin for the rear lamps: 14 words (none, black 10 to 90 per
+    cent, blue, cyan, green, orange, pink, red, yellow, purple; names found by the community, each word joaat(name),
+    all of them parts of the game's slot joaat('light_tint_rear')). The shop has no item for any of them, and no
+    game-written car has a row for one: in 85 distinct decrypted saves read on 11 Dec 2026, 111 records hold a rear tint
+    word (on 21 models, 11 of them models whose own data has none); the 103 of them that are parked cars hold one word
+    each, never two, and none has a row at slotid_vmod_<model>_base_light_tint_rear. So it is written as a configuration's part, the word alone, the way MODS
+    writes a plate design the shop doesn't sell: swapped in place, added, or taken out for the stock, with no row
+    added or taken. Offered on the models whose own data (a configuration, a part group) or a game-written save has one
+    (45 models). Every rear tint word is read as the slot's on any model. Not known: whether a model whose lamps have no
+    tint of their own shows it, and whether the game keeps a rear tint the shop didn't fit.
+    1.61.0 REAR TINT NONE (Discord, 13 Dec 2026: "tail light tint None does nothing"): the rear tint's None, the word
+    light_tint_rear_none (ef849027, REAR_TINT_NONE), is taken out instead of written. No save read holds that word:
+    0 of 585 car records in 35 saves read on 13 Dec 2026 hold it (their rear tint words are all blacks and colours),
+    and a car with no rear tint has no rear tint word at all (the test save's
+    cc8a305c, whose model's configurations have an orange one). So None writes what the stock (null) writes: the word
+    out, no row. The headlight tint's None is not this: its "No Tint" (light_tint_front_none, 23ec9125) is a shop item
+    the game itself writes (word and row, 1.55.0 SLOTS), in 90 records of those saves, so it is written as before.
+  * per model, as a bumper is (written by the same code: the word in the record and the shop's item in a row at
+    slotid_vmod_<model>_base_<suffix>, the shape every row of these slots in the saves read holds): front lights
+    (lights_front: headlight and foglight parts), and the bikes' windshield, front and rear fairing, front and rear
+    mudguard, handlebars, handguards, forks, tank cap (fuel_tank) and sprocket.
   1.57.0 PLATES (EXPERIMENTAL as every slot here): the plate design slot offers every plate design the game has
   (garageplatedesigns: 94 designs, tools/gen_garageplates.py), not only the 38 its shop sells: dealer plates (Giorgio
   Gallo and the novelty stickers), government and emergency (U.S. Government, State Trooper, city, county and state),
@@ -1097,6 +1194,16 @@ its own record and plate, then change that plate with the parked-car plate edit 
 the game spawns a car without a record (it makes one for an undelivered edition car), keeps a donor record after it
 saves, shows a given garage on the map, and what a story safehouse out of order does.
 
+WHAT A STORY SAFEHOUSE OUT OF ORDER DOES (answered, GitHub #544, reporter on PS5): giving all four story safehouses at
+once (plus the not-in-game Ocean Beach garage and the two garages the game never sells) made a later chapter show every
+past and future home on the map as the current one, and stopped the Y Hotel valet (car service). Removing the extras
+and keeping the Y Hotel, via _apply_unown with the _unown_refusal check skipped, the ledger left alone and
+propertiesowned left as the game wrote it, made read() report problem None, kept every car, and on PS5 brought the
+valet back (one past house still showed on the map, so map state is partly separate). So Save Garage now (a) never
+hands these kinds over in a blanket give (GIVE_BREAKS_KINDS near EXPERIMENTAL_KINDS: giveStory is a per-item confirm,
+give_breaks_story without it) and (b) offers that recovery (properties.recover, _apply_unown recover=True; the Y Hotel
+is kept, safehouse_kept). Still wants a PS5 A/B on the recovery beyond the reporter's own validated case.
+
 RECORD NUMBERS (1.58.0; Discord thread 1580912338524053585, 1.57.0, likely PS5: "some of the cars that I added can't
   be called through ScooterBros ... The car isn't there, another car is, and the registration on that car has
   disappeared. The car that no longer had a registration was a car I already had"; tests/test_garage_callcar_158.py)
@@ -1202,9 +1309,12 @@ SPOT = [J('slotid_vehicle_%d' % k) for k in range(3)]
 SPOT_INDEX = {h: k for k, h in enumerate(SPOT)}
 SPOT_ORDER = {(1, False): (0,), (2, False): (1, 0), (3, False): (0, 1, 2), (1, True): (0,), (2, True): (0, 1), (3, True): (0, 1, 2)}
 TRUNK_ITEM = {n: J('vehicle_trunk_storage_%d' % n) for n in (2, 4, 6, 10)}   # 10: the vans (TRUNKS OF ADDED CARS)
-TRUNK_SIZES = {n: J('vehicle_trunk_storage_%d' % n) for n in (2, 4, 6, 10)}
+# TRUNK16 (1.60.0, module notes): 16 is a size the Trunks tab writes, never an add's (TRUNK_ITEM: the game's own sizes)
+TRUNK_SIZES = {n: J('vehicle_trunk_storage_%d' % n) for n in (2, 4, 6, 10, 16)}
+TRUNK_SIZES_EXP = (16,)                                  # sizes written only with experimental (TRUNK16)
+TRUNK_SLOTS_TESTED = 10                                  # slots 0 to 9: the most a game-made trunk has (the vans)
 TRUNK_SIZE_BY_ITEM = {h: n for n, h in TRUNK_SIZES.items()}
-TRUNK_SLOTS = tuple(J('slotid_trunk_slot_%d' % i) for i in range(10))
+TRUNK_SLOTS = tuple(J('slotid_trunk_slot_%d' % i) for i in range(16))
 TRUNK_SLOT_INDEX = {h: i for i, h in enumerate(TRUNK_SLOTS)}
 S_STASH_CONTENT = 0xe2f17c38
 TRUNK_BAGS = (
@@ -1264,6 +1374,7 @@ TRUNK_BAG_ITEMS = frozenset(int(b['id'], 16) for b in TRUNK_BAGS)   # the slot i
 _TRUNK_COMM_BY_ID = {c['id']: c for c in TRUNK_COMMODITIES}
 TRUNK_CATALOG = {
     'sizes': [0, 2, 4, 6, 10],
+    'sizesExp': list(TRUNK_SIZES_EXP),                  # TRUNK16: offered with Experimental on
     'qtyMax': TRUNK_QTY_MAX,
     'bags': list(TRUNK_BAGS),
     'commodities': list(TRUNK_COMMODITIES),
@@ -1343,6 +1454,8 @@ TRACKER_ITEMS = {0x2650b00f: 'advanced', 0x24532939: 'integrated'}     # vehicle
 WRITE_TRACKERS = False
 # parts no record Save Garage builds carries: the non-spawnable marker, and the tracker words (TRACKERS)
 OMITTED_PARTS = frozenset({0x41c9fac3}) | frozenset(TRACKER_WORDS)
+# 1.61.0 REAR TINT NONE (MODS): the tail light tint's None, joaat('light_tint_rear_none'): taken out, never written
+REAR_TINT_NONE = 0xef849027
 # a police variant (POLICE VARIANTS) carries no tracker either: the tracker words, and the vehiclemod items in case a
 # part list ever names them (TRACKERS)
 VARIANT_OMITTED = OMITTED_PARTS | frozenset(TRACKER_ITEMS)
@@ -1378,6 +1491,44 @@ def _item_check(n, add):
         raise fl.FeatureError('item_limit', detail)
 GUID_GAP = 1000                                          # new GUIDs start this far above the save's highest
 EXPERIMENTAL_KINDS = ('safehouse', 'story', 'impound', 'unavailable')
+# GIVING A SAFEHOUSE OUT OF STORY ORDER BREAKS THE MAP AND THE VALET (GitHub #544, reporter on PS5): the story decides
+# which safehouse you have and when, and no game-written save owns two at once. A player with Experimental on gave every
+# property in one go, which handed over all four story safehouses (Jason's safehouse, the Port Gellhorn motel, the Y
+# Hotel, the Billionaire penthouse), the not-in-game Ocean Beach garage (NOT_IN_GAME) and the two garages the game never
+# sells (kind 'unavailable'). In a later chapter every past and future safehouse then showed on the map as the current
+# home, and the Y Hotel valet ("car service") stopped working. So these kinds are never handed over by a blanket give:
+# giving one needs the per-item confirm list properties.giveStory as well as "experimental": true (give_breaks_story
+# without it, naming the property), so a one-click "give all" can never silently break a story safehouse or the valet.
+# A normal Vice City Real Estate garage is given as before. Impound lots stay out of this (every save has them already
+# and giving one breaks nothing): they are given with "experimental" as before.
+GIVE_BREAKS_KINDS = ('safehouse', 'story', 'unavailable')
+# The Y Hotel: the valet lives here. The PS5 recovery (RECOVERY below) keeps it; removing it is refused (safehouse_kept).
+VALET_SAFEHOUSE = 0x5c9c70e7
+
+
+def _give_breaks_story(pid):
+    """True for a property whose out-of-order give breaks the map or the valet (GIVE_BREAKS_KINDS or NOT_IN_GAME)."""
+    return PROPERTIES[pid]['kind'] in GIVE_BREAKS_KINDS or pid in NOT_IN_GAME
+
+
+def _recoverable(pid):
+    """True for a property the PS5 recovery (RECOVERY) may remove even though Remove a garage refuses it: a story
+    safehouse (but never the Y Hotel, whose valet is kept), a story property, an unavailable garage or NOT_IN_GAME."""
+    return pid != VALET_SAFEHOUSE and (PROPERTIES[pid]['kind'] in GIVE_BREAKS_KINDS or pid in NOT_IN_GAME)
+# GARAGES THE GAME DOESN'T SHOW (1.62.0; Discord, biggestcomet41, a 100% Ultimate Edition save): properties the game's
+# item list has and Save Garage could give, but which no game-written save holds and for which the game shows no garage.
+# 1d285cdb is property_ocean_beach_garage (its name by its hash; the Ocean Beach garage's label came from that name, not
+# from the game). Ocean Beach's garages in the game are Thompson Court (72254fb4, property_ocean_beach_garage_int_lok_4),
+# Shore Court (82398b06, _sb_05) and Atlantic Court (25797657, property_oceanbeach_garage_sb_03): the game's text names
+# no fourth. The decrypted saves on the development machine that hold 1d285cdb (14 distinct ones) got it from a Save
+# Garage give (_garage_origins 'given', 'guids') or are the hand-built mega save; none bought it or had it from the story.
+# Players report it isn't in the game: cars added to its spots (an Emerus) showed neither on the map nor in
+# ScooterBrothers. One player's ScooterBrothers calls parked there were delivered (z3mv), so a call may still work from
+# it, as ScooterBrothers lists a call by its row's ItemId. So it is given only with "experimental": true
+# (experimental_only), a car without a spot of its own never goes there, and read() marks it inGame false (the
+# property) and notInGame (its spots), so the page can say so. A save that has it keeps it; Remove a garage takes it
+# back out (it is a Real Estate garage to _unown_refusal) once its cars are moved or removed.
+NOT_IN_GAME = frozenset({0x1d285cdb})
 # Experimental: special vehicles the game gives no story-mode way to own (military, emergency, service), offered as an
 # opt-in set of their own and added like any other car (its own ItemId and a donor record). Only models that a save
 # holds a record for are listed, so the game can be asked to deliver one as it delivered the Rhino Tank (the one
@@ -1514,6 +1665,43 @@ for _mh, _m in MODELS.items():
     elif _m['name'] and gtr.source(_m['name']):
         _m['trunk'], TRUNK_FROM[_mh] = gtr.size(_m['name']), gtr.source(_m['name'])
 EDITIONS = {J(name): dict(e, model=name) for name, e in gd.EDITION_CARS.items()}
+# EDITION COPIES (GitHub #425): an edition car whose record names a variant model of its own, the GTA+ Elegy (0x88093e1b,
+# not one of the game's vehicle models), shares its catalogue model with the normal car ('90 Elegy, J('elegy'), the
+# one Yago gives in the story). Share refuses only the edition copy: its record's variant model, its serial (fdc63d86,
+# the fixed one the game gives it) or its slot in the exclusive storage (59fa4022); a code, which holds none of these,
+# by the edition's kit among its rows. The Dominator Buggy's and the '55 Stanier's records name their own catalogue
+# model, so nothing in a record or a code tells a copy apart: they are refused by model, as before.
+EDITION_VARIANT = {mh: e['donor']['model'] for mh, e in EDITIONS.items() if e.get('donor') and e['donor']['model'] != mh}
+
+
+def edition_copy(mh, row=None, rec_model=None, items=()):
+    """True when a car is an edition car Share refuses (share_edition_car): mh its catalogue model, row its vehicle row,
+    rec_model its record's model, items the items of its rows (a code's). EDITION COPIES above."""
+    if rec_model is not None and rec_model in EDITION_VARIANT.values():
+        return True
+    if mh not in EDITIONS:
+        return False
+    if mh not in EDITION_VARIANT:
+        return True
+    e = EDITIONS[mh]
+    if row is not None and ((row['cols'][V_SERIAL] & M32) == e['serial'] or (row['slot'] & M32) == e['slot']):
+        return True
+    return e['kit'] in items
+# TRUNKMARK (1.60.0; module notes TRUNKLESS MODELS): the item database's trunk of four models outside the car classes
+# (dev_scratch/research/trunkgap-157.md). Never written on an add (untested classes); only so game_trunk doesn't call
+# them trunkless.
+GAME_TRUNK_OTHER = {'stockade': 10, 'guardiantx2': 6, 'bison4': 6, 'patriot3': 6}
+
+
+def game_trunk(mh):
+    """The trunk size the game gives a model (its hash): the model's own (TRUNKS OF ADDED CARS) or GAME_TRUNK_OTHER's;
+    0 when nothing in the game's data gives it one (bikes, boats, aircraft, trailers, trains, work and emergency
+    vehicles: TRUNKLESS MODELS); None for a model this module doesn't know."""
+    m = MODELS.get(mh)
+    if m is None:
+        e = EDITIONS.get(mh)
+        return (e.get('trunk') or 0) if e else None
+    return m['trunk'] or GAME_TRUNK_OTHER.get(m['name'], 0)
 # AIRCRAFT CALLED WITH SCOOTERBROTHERS (module notes): the aircraft an add may give a road car's inventory slot
 # ("slotModel"), and the road cars that can lend theirs. AIRCRAFT: the Aircraft class and every plane and helicopter,
 # with the P-996 LAZER (gameClass VC_MILITARY), the model the PS5 test used.
@@ -1561,6 +1749,16 @@ CRASH_WARN_TEXT = ('Some players report this can crash the game when it is spawn
                    'your save before you load it.')
 CRASH_WARN_MODELS = frozenset({J('marshall'), J('pulsebike'), J('riot')})
 CRASH_WARN_POLICE_SPEC = frozenset({J('sovereign107'), J('riot')})
+# BOOST ON A VEHICLE WITH NO ENGINE TO TUNE (1.64.0, branch nitrocrash-164; Discord #support, rcg5). The game's vehicle
+# data gives a few utility and emergency vehicles a boost slot (nitrous or KERS) but no real engine to tune, and fitting
+# one crashes the game when the vehicle is called or spawned: "nitro on my firetruck crashed the game after calling
+# scooterbros" and "wheel chair with nitro crashes the app too when calling it in" (msg ids 1581499561476620391,
+# 1581500555354705923). A curated set, like CRASH_WARN_MODELS, extended as reports are confirmed. Unlike the
+# spawn/call crash warnings above (a warning only, the save still written), a boost here is refused (mod_boost_crash):
+# it has no benefit on these vehicles and only breaks the save, so Save Garage won't write it. Clearing the slot back to
+# stock (part None) is still allowed, so a save that already has one can be fixed.
+BOOST_CRASH_MODELS = frozenset({J('firetruk2'), J('wheelchair')})
+BOOST_WORDS = frozenset({J('nitrous_boost_basic'), 0x1b6f6504})   # the two boost part words: Nitrous Boost, KERS Boost
 # CRASH-PRONE CALLS OF ADDED ROAD CARS (1.57.0, branch addcar-157; dev_scratch/research/addcar-157.md). Ordinary cars
 # added in a garage spot that players report crash the game when ScooterBrothers delivers them, while the same models
 # bought in the game are reported to work. {model: why it is listed}. The records these models get were compared field
@@ -1596,6 +1794,8 @@ PLATE_GAP = PLATE_LEN - 2 * PLATE_HALF
 PLATE_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'
 PLACEHOLDER = b'BOB  RU'
 DONOR_PLATE = 'SAV  GAR'
+PLATE_BLANK = ' ' * PLATE_LEN                       # BLANK PLATE: experimental
+BLANK_BYTES = PLATE_BLANK.encode('ascii')
 _PLATE_BYTES = re.compile(rb'[A-Z0-9 ]{8}')
 _PLATE_TEXT = re.compile(r'([A-Z0-9]+)(?: +([A-Z0-9]+))?')    # a group, then maybe spaces and a second one
 # the cars whose plate can be changed (_plates' why): parked in a garage spot with the plate in a garage-form record
@@ -2022,12 +2222,15 @@ def record_set_words(raw, words):
 
 def plate_text(b8):
     """A plate's 8 bytes as the game shows them (the padding off), or None for the placeholder and for bytes no plate has.
-    Trailing NULs are padding, as the placeholder's is ("BOB  RU\\0")."""
+    Trailing NULs are padding, as the placeholder's is ("BOB  RU\\0"). A blank plate (8 spaces, BLANK PLATE) is
+    PLATE_BLANK, 8 spaces, so it reads as a plate the record holds."""
     if b8.rstrip(b' \0') == PLACEHOLDER:
         return None
-    b8 = b8.rstrip(b'\0').ljust(PLATE_LEN)
+    raw, b8 = b8, b8.rstrip(b'\0').ljust(PLATE_LEN)
     if not _PLATE_BYTES.fullmatch(b8):
         return None
+    if b8 == BLANK_BYTES and not raw.endswith(b'\0'):
+        return PLATE_BLANK                              # BLANK PLATE: 8 spaces, shown as they are
     return b8.decode('ascii').rstrip(' ') or None
 
 
@@ -2082,9 +2285,25 @@ def plate_layout(left, right):
     return (left.ljust(PLATE_HALF) + ' ' * PLATE_GAP + right.rjust(PLATE_HALF)).encode('ascii')
 
 
-def plate_bytes(text):
-    """The 8 bytes of a plate the player wrote, in the game's layout (plate_halves; bad_plate for the placeholder)."""
-    b8 = plate_layout(*plate_halves(text))
+def plate_bytes(text, blank=False):
+    """The 8 bytes of a plate the player wrote (bad_plate for the placeholder). 8 characters are the plate's 8 positions
+    as typed, spaces kept (EXACT POSITIONS in the module notes), as long as the 8th isn't blank (plate_ends_blank);
+    only spaces is the blank plate, written only with blank True (the edit's "experimental": true; experimental_only
+    without it); anything else is laid out from its halves as the game lays out its plates (plate_halves)."""
+    if isinstance(text, str) and text and not text.strip(' '):
+        if not blank:
+            raise fl.FeatureError('experimental_only')    # BLANK PLATE: not tested on a PS5
+        return BLANK_BYTES
+    if isinstance(text, str) and len(text) == PLATE_LEN:
+        if any(c not in PLATE_CHARS and c != ' ' for c in text):
+            raise fl.FeatureError('plate_characters')
+        if text[-1] == ' ':
+            raise fl.FeatureError('plate_ends_blank')   # the game shows the car's registered plate instead (#161)
+        if text.split() == ['BOB', 'RU']:
+            raise fl.FeatureError('bad_plate')
+        b8 = text.encode('ascii')
+    else:
+        b8 = plate_layout(*plate_halves(text))
     if b8.rstrip(b' \0') == PLACEHOLDER:
         raise fl.FeatureError('bad_plate')
     return b8
@@ -2140,6 +2359,14 @@ def _drop_plate_words(raw):
     return record_drop_words(raw, gpl.PLATE_TEXT_WORDS)
 
 
+def _vehicle_key_counts(v):
+    refs = Counter()
+    for inv in v['invs']:
+        obj = (inv.get(K_VEH) or {}) if isinstance(inv, dict) else {}
+        refs.update(x & M32 for x in (obj.get(V_KEY) or {}).get('$data', []) if isinstance(x, int) and x & M32)
+    return refs
+
+
 def _plates(v, recs):
     """{row GUID: {key, index, plate, why, offset, old}} for every vehicle of inventory 0: the plate the save holds for
     a car parked in a garage spot (plate: its text, or None), and why it can't be changed (why: None when it can). why:
@@ -2155,10 +2382,7 @@ def _plates(v, recs):
     for i, rec in enumerate(recs):
         if isinstance(rec, dict) and isinstance(rec.get(K_REC_ID), int):
             by_id.setdefault(rec[K_REC_ID] & M32, []).append(i)
-    refs = Counter()
-    for inv in v['invs']:
-        obj = (inv.get(K_VEH) or {}) if isinstance(inv, dict) else {}
-        refs.update(x & M32 for x in (obj.get(V_KEY) or {}).get('$data', []) if isinstance(x, int) and x & M32)
+    refs = _vehicle_key_counts(v)
     out = {}
     for r in v['vehicles']:
         key = r['cols'][V_KEY] & M32
@@ -2335,7 +2559,9 @@ def _mod_set(raw):
 def _check_mods(mh, pairs, force=False):
     """Refuse a set that the model can't take (MODS): mod_wrong_slot (the model has no such slot, or the part is one of
     its parts of another slot), mod_tracker (a tracker word or the marker, never written: TRACKERS), mod_unknown_part
-    (not a part of that slot of the model), mod_no_stock (null on a slot every configuration of the model fills).
+    (not a part of that slot of the model), mod_no_stock (null on a slot every configuration of the model fills),
+    mod_boost_crash (a nitrous/KERS boost on a vehicle the game crashes with one fitted: BOOST_CRASH_MODELS; refused even
+    under force, as mod_tracker is, since it only breaks the save; clearing the slot to stock is still allowed).
     Returns {slot: (word or None, item or 0)}.
 
     force (the Mod shop's experimental FORCE override, OFFLINE only): let a part through that the model's own data does
@@ -2350,6 +2576,10 @@ def _check_mods(mh, pairs, force=False):
     sl = gmods.slots(mh)
     out = {}
     for slot, part in pairs:
+        if slot == 'light_tint_rear' and part == REAR_TINT_NONE:
+            part = None                                   # REAR TINT NONE: no rear tint is no word, as the game keeps it
+        if slot == 'boost' and part is not None and mh in BOOST_CRASH_MODELS:
+            raise fl.FeatureError('mod_boost_crash')      # BOOST ON A VEHICLE WITH NO ENGINE: refused even under force
         if slot not in sl:
             if not force:
                 raise fl.FeatureError('mod_wrong_slot')
@@ -2420,10 +2650,10 @@ def _car_mods(v, recs, cars=None):
         if words is None or m is None or not m['name'] or _record_model(raw) != m['hash']:
             st['why'] = 'layout'
             continue
+        st['words'] = list(words)                       # protection also works without a shop slot
         if not gmods.slots(m['hash']):
             st['why'] = 'no_slots'
             continue
-        st['words'] = list(words)
         kids = v['kids'].get(r['guid'], ())
         for slot, ws in _slot_words(m['hash'], words).items():
             sh = J('slotid_vmod_%s_base_%s' % (m['name'], slot))
@@ -2517,6 +2747,10 @@ def _swap_changes(st, sw):
     put, taken = [], set()
     for w in sw['put']:                                  # a shop part of one of the model's slots: that slot's old word out
         slots = [slot for slot, o in opts.items() if w in o or g154.LOOSE_SLOT.get(w) == slot]
+        # BOOST ON A VEHICLE WITH NO ENGINE: refuse via the studio swap too, as _check_mods does. The 1.54 slot data has
+        # no boost slot, so the boost word is matched directly rather than by slot.
+        if w in BOOST_WORDS and st['model'] in BOOST_CRASH_MODELS:
+            raise fl.FeatureError('mod_boost_crash')
         if any(sl in taken for sl in slots):             # one part per slot: the first put for a slot wins (the game takes
             continue                                     # one part of a slot: two spoilers don't show, 2026-12-11)
         taken |= set(slots)
@@ -2545,6 +2779,127 @@ def _swap_changes(st, sw):
     return kept, remove
 
 
+# BULLETPROOF (GitHub #370; PR #397 by LeeXDA21, with PR #395 by RH-J3; EXPERIMENTAL). The game's own armour parts, words
+# of the car's record, the grade written first in each group: cmn_windows_statmod_bulletproof_01 b8f23806 (glass, on the
+# Devil's Rope Gauntlet, Bourbon Windsor and Emancipator Stallion), cmn_tyre_armour_statmod_bulletproof_01 814a5969
+# (run-flats, on the Tsunami Zorrusso, Windsor, Stallion, Beast Chino and '92 Patriot) and _02 701436fd, and
+# cmn_body_armour_statmod_bulletproof_03 f9951ee2 (the body stops bullets) and _04 06f8b9a9 (Beast Chino; a higher
+# strength rating). Tested on an Xbox Series X by players (RH-J3, ViolenTech #385, KillerBoy001); not yet on a PS5 by
+# Save Garage. A glass or tyre grade the car has already is kept.
+# BODY ARMOUR GRADES (1.61.x, RH-J3 on PR #395, 13 Dec, Xbox Series X): body armour is one family of grades, _01
+# cdfb47ab (the factory armour of the Windsor Drop and Landstalker), _02 db37e224 (a Stallion and a Futo look), _03 and
+# _04. Bullets went through an untouched Windsor Drop's _01 body, and _04 alone did not stop them either: only _03 did
+# (with glass _01 and tyres _01, after dying, recalling and loading the autosave). So "body" counts only with _03 in
+# the record. Make Bulletproof puts _03 in place of a car's _01 or _02 (the word swapped where it stands, as a part
+# swap does) and adds _03 next to an _04 (the two body grades, as stacking fits them). Turn off takes the parts out
+# and, where _03 took the place of the model's factory _01 or _02 (its stock build, _factory_body), puts that back.
+PROTECTION = {'glass': (0xb8f23806,), 'tyres': (0x814a5969, 0x701436fd), 'body': (0xf9951ee2, 0x06f8b9a9)}
+PROTECTION_WORDS = frozenset(w for group in PROTECTION.values() for w in group)
+BODY_LOW = (0xcdfb47ab, 0xdb37e224)     # cmn_body_armour_statmod_bulletproof_01, _02: bullets go through
+ARMOUR_WORDS = PROTECTION_WORDS | frozenset(BODY_LOW)
+_FACTORY_BODY = {}
+
+
+def _protection(words):
+    return [name for name, group in PROTECTION.items()
+            if (group[0] in words if name == 'body' else any(w in words for w in group))]
+
+
+def _protection_weak(words):
+    """A body armour grade players saw bullets go through (_01, _02, or _04 without _03): not bulletproof yet."""
+    return bool(words) and PROTECTION['body'][0] not in words and any(
+        w in BODY_LOW or w == PROTECTION['body'][1] for w in words)
+
+
+def _protection_stacked(words):
+    return bool(words) and PROTECTION_WORDS.issubset(words) and \
+        sum(w in PROTECTION_WORDS for w in words) == len(PROTECTION_WORDS)
+
+
+def _protection_tyres_dropped(words):
+    """The in-game wheel-change signature (WHEEL EDIT KEEPS BULLETPROOF, Discord red.john666): the car keeps its
+    bulletproof glass and body armour but the run-flat tyre armour layer is gone, which the game itself drops when
+    the wheels are changed in game. Read of the save only; Make Bulletproof fits the full set back. Not a weak-body
+    car (that is _protection_weak) and not an already full set."""
+    p = _protection(words)
+    return 'glass' in p and 'body' in p and 'tyres' not in p
+
+
+def _protection_ok(words):
+    # No armour word twice, at most one lower body grade, and one tyre grade unless all five parts are there (a
+    # recognised stack). The two body grades _03 and _04 together are the tested body (BODY ARMOUR GRADES).
+    if not words:
+        return False
+    ws = [w for w in words if w in ARMOUR_WORDS]
+    if len(ws) != len(set(ws)) or sum(w in BODY_LOW for w in ws) > 1:
+        return False
+    return _protection_stacked(words) or sum(w in PROTECTION['tyres'] for w in ws) <= 1
+
+
+def _protection_label(words):
+    if _protection_stacked(words):
+        return 'glass, both tyre and body grades (5 parts)'
+    return ', '.join(_protection(words)) or 'none'
+
+
+def _factory_body(mh):
+    """The lower body armour grade (_01 or _02) the model's stock build carries, or None (BODY ARMOUR GRADES)."""
+    if mh not in _FACTORY_BODY:
+        try:
+            d = _donor(mh, False) if mh is not None else None
+        except (fl.FeatureError, KeyError):
+            d = None
+        _FACTORY_BODY[mh] = next((w for w in (_build_words(d) if d else ()) if w in BODY_LOW), None)
+    return _FACTORY_BODY[mh]
+
+
+def _protection_words(words, on, low=None):
+    """The record's words with protection on (True, or 'stack' for both tyre and body grades) or off. `low`: the
+    model's factory lower body grade, put back in _03's place on turning off when the record has no lower grade."""
+    if not _protection_ok(words):
+        raise fl.FeatureError('mod_slot_locked')
+    body, body_high = PROTECTION['body']
+    if not on:
+        put = low if low in BODY_LOW and body in words and not any(w in BODY_LOW for w in words) else None
+        return [put if w == body and put is not None else w for w in words
+                if w not in PROTECTION_WORDS or (w == body and put is not None)]
+    words = list(words)
+    if body not in words:                       # _03 in the place of _01 or _02, where the word stands
+        at = next((i for i, w in enumerate(words) if w in BODY_LOW), None)
+        if at is not None:
+            words[at] = body
+    words = [w for w in words if w not in BODY_LOW]
+    # Complete the ordinary set first, then append only missing alternatives.
+    # Keeping the first tyre grade in record order undoes our stack without metadata; _04 goes only when it came
+    # after _03 (stacking added it), since _04 before _03 was the car's own.
+    if on is True and _protection_stacked(words):
+        drop = {next(w for w in reversed(words) if w in PROTECTION['tyres'])}
+        if words.index(body_high) > words.index(body):
+            drop.add(body_high)
+        return [w for w in words if w not in drop]
+    have = _protection(words)
+    result = words + [group[0] for name, group in PROTECTION.items() if name not in have]
+    if on == 'stack':
+        result.extend(w for group in PROTECTION.values() for w in group if w not in result)
+    return result
+
+
+def _build_protection(d):
+    """Only send extra catalogue data for builds with fitted protection."""
+    parts = _protection(_build_words(d)) if d else []
+    return {'protection': parts} if parts else {}
+
+
+def _check_bulletproof(on, exp, pairs, swap):
+    if type(on) is not bool and on != 'stack':
+        raise fl.FeatureError('bad_request')
+    if not exp:
+        raise fl.FeatureError('experimental_only')
+    if any(w in ARMOUR_WORDS for _, w in pairs) or (swap and ARMOUR_WORDS.intersection(swap['put'] + swap['drop'])):
+        raise fl.FeatureError('mod_slot_locked')
+    return on
+
+
 def _plan_mods(req, v, state):
     """The parked cars whose mods to change: [{guid, row, state, words, remove, add, changes}]. Each is named by record
     id: stale_item (no car has it), record_shared (two rows have it), read_only (a car whose mods the editor can't
@@ -2558,6 +2913,14 @@ def _plan_mods(req, v, state):
             raise fl.FeatureError('record_shared')
         r = hits[0]
         st = state[r['guid']]
+        if 'bulletproof' in e:
+            if st['why'] not in (None, 'no_slots') or st['model'] in HELD_BACK:
+                raise fl.FeatureError('read_only')
+            words = _protection_words(st['words'], e['bulletproof'], _factory_body(st['model']))
+            if words != st['words']:
+                plan.append({'guid': r['guid'], 'row': r, 'state': st, 'words': words, 'remove': [], 'add': [],
+                             'changes': [], 'want': {}, 'swap': set(), 'bulletproof': e['bulletproof']})
+            continue
         if 'finish' in e:                               # PAINT FINISH (1.57.0)
             ch = _finish_changes(_finish_state(st, v, r), st, v, e['finish'])
             if ch:
@@ -2780,7 +3143,8 @@ def _apply_mods(b, req):
         r2, st2 = v2['by_guid'].get(r['guid']), after.get(r['guid'])
         gone = {k['guid'] for k in p['remove']}
         changed_slots = {x[0] for x in p['changes']}
-        if r2 is None or st2 is None or st2['why'] is not None or list(st2['words']) != list(p['words']) or \
+        allowed = (None, 'no_slots') if 'bulletproof' in p else (None,)
+        if r2 is None or st2 is None or st2['why'] not in allowed or list(st2['words']) != list(p['words']) or \
                 {k: x for k, x in r2['cols'].items() if k != P} != {k: x for k, x in r['cols'].items() if k != P} or \
                 r2['parent_guid'] != r['parent_guid']:
             raise fl.FeatureError('verify_failed')
@@ -2815,6 +3179,12 @@ def _apply_mods(b, req):
         place = '%s, spot %d' % (property_label(prop0['item']), SPOT_INDEX[r['slot']] + 1) \
             if prop0 is not None and r['slot'] in SPOT_INDEX else 'personal vehicle'   # EXPCODES' FORK
         mh = p['state']['model']
+        if 'bulletproof' in p:
+            log.append({'what': 'garage', 'step': 'mods', 'model': fl.hexid(mh), 'key': p['state']['key'],
+                        'label': 'Make Bulletproof (experimental): %s (%s)' % (model_label(mh), place),
+                        'from': _protection_label(p['state']['words']),
+                        'to': _protection_label(p['words']), 'experimental': True, 'tested': False})
+            continue
         if 'finish' in p:                                # PAINT FINISH (1.57.0)
             f = gpaint.FINISHES[p['finish']]
             fs0 = _finish_state(p['state'], v0, r)
@@ -3859,42 +4229,77 @@ def _target_id(kind, val):
     return fl.hexid(val)
 
 
+def _trunk_qty(q, where):
+    """A trunk row's quantity as the request gives it (1 when left out): any whole number the save's column holds, so a
+    count the save itself has (more than TRUNK_QTY_MAX, GARAGEREFUSE below) parses; bad_request, naming where, for the rest."""
+    if not isinstance(q, int) or isinstance(q, bool) or not -0x80000000 <= q <= 0x7fffffff:
+        raise fl.FeatureError('bad_request', '%s: not a whole number' % where)
+    return q
+
+
 def _trunk_spec(x):
-    """(size or None, slots or None) of one trunk edit (a "trunks" entry, or an add's "trunkEdit"): size 0, 2, 4, 6 or 10;
-    slots [{slotIndex, item, qty, contents: [{item, qty}]}], each index once, quantities 1 to TRUNK_QTY_MAX. bad_request
-    for anything else."""
+    """(size or None, slots or None) of one trunk edit (a "trunks" entry, or an add's "trunkEdit"): size 0, 2, 4, 6, 10 or
+    16 (16: TRUNK16, experimental, which _apply_trunks keeps); slots [{slotIndex 0 to 15, item, qty, contents: [{item,
+    qty}]}], each index once. bad_request for anything else. A quantity
+    outside 1 to TRUNK_QTY_MAX, or an item 0, parses: _trunk_odd finds it, and _apply_trunks writes it only when it is
+    the car's own (GARAGEREFUSE)."""
     tsize = x.get('size')
-    if tsize is not None and (not isinstance(tsize, int) or isinstance(tsize, bool) or tsize not in (0, 2, 4, 6, 10)):
-        raise fl.FeatureError('bad_request')
+    if tsize is not None and (not isinstance(tsize, int) or isinstance(tsize, bool) or (tsize and tsize not in TRUNK_SIZES)):
+        raise fl.FeatureError('bad_request', 'trunk size: not 0, 2, 4, 6, 10 or 16')
     tslots = None
     if 'slots' in x and x['slots'] is not None:
         if not isinstance(x['slots'], list):
-            raise fl.FeatureError('bad_request')
+            raise fl.FeatureError('bad_request', 'trunk slots: not a list')
         tslots, used_idx = [], set()
         for sl in x['slots']:
             if not isinstance(sl, dict) or 'slotIndex' not in sl or 'item' not in sl:
-                raise fl.FeatureError('bad_request')
+                raise fl.FeatureError('bad_request', 'trunk slot: no slotIndex or item')
             idx = sl['slotIndex']
             if not isinstance(idx, int) or isinstance(idx, bool) or idx < 0 or idx >= len(TRUNK_SLOTS) or idx in used_idx:
-                raise fl.FeatureError('bad_request')
+                raise fl.FeatureError('bad_request', 'trunk slot %r: not a free slot 0 to %d' % (idx, len(TRUNK_SLOTS) - 1))
+            if tsize and idx >= max(tsize, TRUNK_SLOTS_TESTED):   # TRUNK16: slots 11 to 16 only in a 16-slot trunk
+                raise fl.FeatureError('bad_request', 'trunk slot %d: past the %d slots of this trunk' % (idx, tsize))
             used_idx.add(idx)
             ih = _hexid(sl['item'], 'bad_request')
-            if not ih:
-                raise fl.FeatureError('bad_request')
-            qty = sl.get('qty', 1)
-            if not isinstance(qty, int) or isinstance(qty, bool) or qty < 1 or qty > TRUNK_QTY_MAX:
-                raise fl.FeatureError('bad_request')
+            qty = _trunk_qty(sl.get('qty', 1), 'trunk slot %d quantity' % idx)
             contents = []
             for c in (sl.get('contents') or ()):
                 if not isinstance(c, dict) or 'item' not in c:
-                    raise fl.FeatureError('bad_request')
+                    raise fl.FeatureError('bad_request', 'trunk slot %d: a bag row with no item' % idx)
                 ch = _hexid(c['item'], 'bad_request')
-                cqty = c.get('qty', 1)
-                if not ch or not isinstance(cqty, int) or isinstance(cqty, bool) or cqty < 1 or cqty > TRUNK_QTY_MAX:
-                    raise fl.FeatureError('bad_request')
+                cqty = _trunk_qty(c.get('qty', 1), 'trunk slot %d bag quantity' % idx)
                 contents.append({'item': ch, 'qty': cqty})
             tslots.append({'slotIndex': idx, 'item': ih, 'qty': qty, 'contents': contents})
     return tsize, tslots
+
+
+def _trunk_odd(row):
+    """True for a trunk row (a slot's or a bag's, {'item', 'qty'}) the Trunks tab never writes: a quantity outside 1 to
+    TRUNK_QTY_MAX or an item 0 (GARAGEREFUSE)."""
+    return not row['item'] or not 1 <= row['qty'] <= TRUNK_QTY_MAX
+
+
+def _trunk_over(v, tr, tslots):
+    """The rows of tslots (one car's trunk edit) the Trunks tab never writes (_trunk_odd) that the car's trunk row tr
+    (None: no trunk yet) doesn't hold as they are: [{'item', 'qty', 'bag'}] (bag: the slot's item for a row in a bag, else
+    None), empty when the edit can be written. GARAGEREFUSE: a row the save already has is written back as it is."""
+    held = Counter()
+    for c in (v['kids'].get(tr['guid'], ()) if tr is not None else ()):
+        held[(None, c['item'] & M32, c['qty'])] += 1
+        for sub in v['kids'].get(c['guid'], ()):
+            held[(c['item'] & M32, sub['item'] & M32, sub['qty'])] += 1
+    out = []
+    for sl in tslots or ():
+        rows = [(None, sl)] + [(sl['item'], c) for c in sl['contents']]
+        for bag, row in rows:
+            if not _trunk_odd(row):
+                continue
+            k = (bag, row['item'] & M32, row['qty'])
+            if held[k] > 0:
+                held[k] -= 1
+            else:
+                out.append({'item': row['item'], 'qty': row['qty'], 'bag': bag})
+    return out
 
 
 def _choice(choice):
@@ -3904,7 +4309,7 @@ def _choice(choice):
         raise fl.FeatureError('not_supported_yet')
     if set(choice) - {'add', 'properties', 'plates', 'upgrades', 'remove', 'replace', 'untag', 'untrack', 'tracker', 'experimental',
                       'autosave', 'mods', 'partSwaps', 'mmSwaps', 'finishes', 'sirens', 'owners', 'shared', 'moves', 'specs',
-                      'trunks', 'condition', 'renumber'}:
+                      'trunks', 'condition', 'renumber', 'bulletproof'}:
         raise fl.FeatureError('bad_request')
     # renumber: "all", or the record ids of cars whose record number another record shares (RECORD NUMBERS)
     renumber_raw = choice.get('renumber')
@@ -3957,6 +4362,7 @@ def _choice(choice):
     plates = [] if plates is None else plates
     if not isinstance(plates, list):
         raise fl.FeatureError('bad_request')
+    blank = choice.get('experimental') is True          # a blank plate (BLANK PLATE) only with experimental
     edits = []
     for x in plates:
         if not isinstance(x, dict) or set(x) != {'key', 'from', 'to'} or not isinstance(x['from'], str):
@@ -3964,7 +4370,7 @@ def _choice(choice):
         key = _hexid(x['key'], 'bad_request')
         if not key or any(e['key'] == key for e in edits):
             raise fl.FeatureError('bad_request')
-        new = plate_bytes(x['to'])
+        new = plate_bytes(x['to'], blank)
         edits.append({'key': key, 'from': x['from'], 'to': plate_text(new), 'new': new})   # to: the plate as read() will show it
     up_raw = choice.get('upgrades')
     up_raw = [] if up_raw is None else up_raw
@@ -4054,6 +4460,20 @@ def _choice(choice):
             raise fl.FeatureError('bad_request')
         swaps.append({'key': key, 'mmswap': _swap_spec({k: x[k] for k in ('put', 'drop', 'rows') if k in x})})
     # EXPCODES' FORK: forced, part swaps no longer need Experimental
+    bp = choice.get('bulletproof', [])
+    if not isinstance(bp, list):
+        raise fl.FeatureError('bad_request')
+    protection = []
+    for x in bp:
+        if not isinstance(x, dict) or set(x) != {'key', 'on'}:
+            raise fl.FeatureError('bad_request')
+        key = _hexid(x['key'], 'bad_request')
+        if not key or any(e['key'] == key for e in protection):
+            raise fl.FeatureError('bad_request')
+        mod = next((e for e in mods if e['key'] == key), {})
+        swap = next((e['mmswap'] for e in swaps if e['key'] == key), None)
+        on = _check_bulletproof(x['on'], exp, mod.get('set', []) + mod.get('swap', []), swap)
+        protection.append({'key': key, 'bulletproof': on})
     # finishes: the paint finish of parked cars (PAINT FINISH in the module notes; 1.57.0), EXPERIMENTAL only
     fin_raw = choice.get('finishes')
     fin_raw = [] if fin_raw is None else fin_raw
@@ -4131,22 +4551,38 @@ def _choice(choice):
     props = choice.get('properties')
     adds = [] if adds is None else adds
     props = {} if props is None else props
-    if not isinstance(adds, list) or not isinstance(props, dict) or set(props) - {'give', 'ledger', 'remove'}:
+    if not isinstance(adds, list) or not isinstance(props, dict) or set(props) - {'give', 'ledger', 'remove', 'giveStory', 'recover'}:
         raise fl.FeatureError('bad_request')
     give = props.get('give')
     give = [] if give is None else give
     ledger = props.get('ledger', True)
     if not isinstance(give, list) or not isinstance(ledger, bool):
         raise fl.FeatureError('bad_request')
+    # GIVING A SAFEHOUSE OUT OF STORY ORDER: giveStory is the per-item confirm for the kinds a blanket give must never
+    # hand over (GIVE_BREAKS_KINDS, NOT_IN_GAME). A pid of those kinds in give but not in giveStory is give_breaks_story.
+    story_raw = props.get('giveStory')
+    story_raw = [] if story_raw is None else story_raw
+    if not isinstance(story_raw, list):
+        raise fl.FeatureError('bad_request')
+    story_ok = set()
+    for x in story_raw:
+        pid = _hexid(x, 'bad_request')
+        if pid not in PROPERTIES:
+            raise fl.FeatureError('unknown_property')
+        story_ok.add(pid)
     gives = []
     for x in give:
         pid = _hexid(x, 'bad_request')
         if pid not in PROPERTIES:
             raise fl.FeatureError('unknown_property')
-        if PROPERTIES[pid]['kind'] in EXPERIMENTAL_KINDS and not exp:
+        if (PROPERTIES[pid]['kind'] in EXPERIMENTAL_KINDS or pid in NOT_IN_GAME) and not exp:
             raise fl.FeatureError('experimental_only')
+        if _give_breaks_story(pid) and pid not in story_ok:
+            raise fl.FeatureError('give_breaks_story', property_label(pid))
         if pid not in gives:
             gives.append(pid)
+    if story_ok - set(gives):                           # a confirm for a property not being given is a bad request
+        raise fl.FeatureError('bad_request')
     # REMOVING A GARAGE (GitHub #313; EXPERIMENTAL): Vice City Real Estate garages only
     unown_raw = props.get('remove')
     unown_raw = [] if unown_raw is None else unown_raw
@@ -4166,13 +4602,36 @@ def _choice(choice):
             unown.append(pid)
     if unown and not exp:
         raise fl.FeatureError('experimental_only')
+    # RECOVERY (GitHub #544; EXPERIMENTAL, PS5 A/B wanted): undo an out-of-order safehouse give. Removes the story
+    # safehouses (never the Y Hotel: its valet is kept), story properties, unavailable garages and NOT_IN_GAME that
+    # Remove a garage refuses with not_removable, leaving propertiesowned as the game wrote it and the bank history
+    # untouched (the inverse give never ran here). _apply_unown(recover=True) does the work.
+    recover_raw = props.get('recover')
+    recover_raw = [] if recover_raw is None else recover_raw
+    if not isinstance(recover_raw, list):
+        raise fl.FeatureError('bad_request')
+    recover = []
+    for x in recover_raw:
+        pid = _hexid(x, 'bad_request')
+        if pid not in PROPERTIES:
+            raise fl.FeatureError('unknown_property')
+        if pid == VALET_SAFEHOUSE:
+            raise fl.FeatureError('safehouse_kept', property_label(pid))
+        if not _recoverable(pid):                       # the recovery is only for the kinds Remove a garage refuses
+            raise fl.FeatureError('not_removable', '%s: the recovery is only for story safehouses and garages the game never sells; use Remove a garage for a normal garage' % property_label(pid))
+        if pid in gives or pid in unown:
+            raise fl.FeatureError('bad_request')        # given/removed and recovered in one edit
+        if pid not in recover:
+            recover.append(pid)
+    if recover and not exp:
+        raise fl.FeatureError('experimental_only')
     out = []
     for a in adds:
         if not isinstance(a, dict):
             raise fl.FeatureError('bad_request')
         if set(a) & UPGRADE_KEYS_ADD:
             raise fl.FeatureError('not_supported_yet')
-        if 'model' not in a or set(a) - {'model', 'spot', 'record', 'edition', 'trunk', 'plate', 'police', 'variant', 'standout', 'mods', 'siren', 'owner', 'slotModel', 'policeSpec', 'armed', 'trunkEdit', 'mmswap'}:
+        if 'model' not in a or set(a) - {'model', 'spot', 'record', 'edition', 'trunk', 'plate', 'police', 'variant', 'standout', 'mods', 'siren', 'owner', 'slotModel', 'policeSpec', 'armed', 'trunkEdit', 'mmswap', 'spotAuto', 'bulletproof'}:
             raise fl.FeatureError('bad_request')
         mh = _hexid(a['model'], 'bad_request')
         if mh not in MODELS:
@@ -4183,8 +4642,11 @@ def _choice(choice):
         record = a.get('record', 'auto')
         spot = a.get('spot')
         trunk = a.get('trunk')
-        plate = plate_bytes(a['plate']) if a.get('plate') is not None else None
+        plate = plate_bytes(a['plate'], blank) if a.get('plate') is not None else None
         if not isinstance(edition, bool) or record not in ('auto', 'donor', 'none') or not (spot is None or isinstance(spot, str)):
+            raise fl.FeatureError('bad_request')
+        spot_auto = a.get('spotAuto', False)           # FIRST FREE SPOT: the spot the page showed, else another free one
+        if not isinstance(spot_auto, bool) or (spot_auto and (spot is None or edition or 'standout' in a)):
             raise fl.FeatureError('bad_request')
         if trunk is not None and (isinstance(trunk, bool) or not isinstance(trunk, int)):
             raise fl.FeatureError('bad_request')
@@ -4250,7 +4712,7 @@ def _choice(choice):
             if not police or edition or record == 'none' or 'standout' in a:
                 raise fl.FeatureError('bad_request')
         pick = {'model': mh, 'edition': edition, 'record': record, 'spot': spot, 'plate': plate, 'police': police,
-                'variant': variant, 'mods': amods, 'siren': asiren, 'owner': aowner, 'mmswap': amm}
+                'variant': variant, 'mods': amods, 'siren': asiren, 'owner': aowner, 'mmswap': amm, 'spot_auto': spot_auto}
         if a.get('trunkEdit') is not None:
             # TRUNKS OF ADDED CARS: the Trunks tab's edit of the car this add puts in, written once the car is there (an
             # edition car's trunk is the game's equipped row, never edited); the experimental rule is the trunks' below
@@ -4320,6 +4782,10 @@ def _choice(choice):
             pick.update(standout=_standout_build(mh, preset, recipe), record='donor')
             if plate is None and (mh, preset) in standout.PLATES:
                 pick['plate'] = plate_bytes(standout.PLATES[mh, preset])
+        if 'bulletproof' in a:
+            if _record_mode(pick) != 'donor':
+                raise fl.FeatureError('mod_no_record')
+            pick['bulletproof'] = _check_bulletproof(a['bulletproof'], exp, amods, amm)
         out.append(pick)
     # remove: cars to take out of the save (a record id or a spot id each). replace: a car to take out and a model to
     # put in the freed spot (the add path fills it). A car named more than once, by remove or replace, is one target.
@@ -4338,7 +4804,7 @@ def _choice(choice):
         tids.add(tid)
         remove.append({'tid': tid, 'kind': kind, 'val': val})
     for x in replace_raw:
-        if not isinstance(x, dict) or 'key' not in x or 'model' not in x or set(x) - {'key', 'model', 'record', 'plate', 'police', 'variant', 'standout'}:
+        if not isinstance(x, dict) or 'key' not in x or 'model' not in x or set(x) - {'key', 'model', 'record', 'plate', 'police', 'variant', 'standout', 'policeSpec'}:
             raise fl.FeatureError('bad_request')
         kind, val = _remove_ident(x['key'])
         tid = _target_id(kind, val)
@@ -4350,12 +4816,15 @@ def _choice(choice):
             raise fl.FeatureError('unknown_model')
         if mh in HELD_BACK:
             raise fl.FeatureError('model_held_back')
-        plate = plate_bytes(x['plate']) if x.get('plate') is not None else None
+        plate = plate_bytes(x['plate'], blank) if x.get('plate') is not None else None
         if 'standout' in x:
             # a Standout Vehicle or game configuration look (STANDOUT VEHICLES, GAME CONFIGURATION LOOKS) as the
             # replacement: the add's standout path builds it and _replace_add fills the freed spot with it, with the
             # add's checks. A standout brings its own look, so no police/variant/record word goes with it.
-            if set(x) - {'key', 'model', 'plate', 'standout'}:
+            if x.get('policeSpec'):                      # police spec can't go with a standout, as for an add
+                raise fl.FeatureError('police_spec_conflict', "%s standout: %s: police spec can't go with %s" % (
+                    fl.hexid(mh), MODELS[mh].get('label') or MODELS[mh].get('name') or fl.hexid(mh), PSPEC_CLASH['standout']))
+            if set(x) - {'key', 'model', 'plate', 'standout', 'policeSpec'}:
                 raise fl.FeatureError('bad_request')
             if not exp:
                 raise fl.FeatureError('experimental_only')
@@ -4381,10 +4850,25 @@ def _choice(choice):
         variant = _variant_of(x, mh, police, exp)
         if police and variant is None and _police_build(mh) is None:
             raise fl.FeatureError('no_police_build')
-        if MODELS[mh]['tag'] == 'garage_unseen' and mh not in SPECIAL_VEHICLES and not exp and not police:
+        # POLICE SPEC as the replacement (1.60.0; Discord, _sandyyshores_, 1.59.5: the police spec cards stayed greyed
+        # out while swapping a car): the add's checks, word for word, and _replace_add hands it to the add path, which
+        # writes the record on <model>_police_spec as for any add (_with_spec)
+        pspec = x.get('policeSpec', False)
+        if not isinstance(pspec, bool):
+            raise fl.FeatureError('bad_request')
+        if pspec:
+            if mh not in POLICE_SPEC:
+                raise fl.FeatureError('no_police_spec')
+            if rec == 'none':
+                raise fl.FeatureError('police_spec_conflict', "%s norecord: %s: police spec can't go with %s" % (
+                    fl.hexid(mh), MODELS[mh].get('label') or MODELS[mh].get('name') or fl.hexid(mh), PSPEC_CLASH['norecord']))
+            if mh not in POLICE_SPEC_PS5 and not exp:
+                raise fl.FeatureError('experimental_only')
+            rec = 'donor'                               # the spec word is written into the record: the page's add sends donor
+        if MODELS[mh]['tag'] == 'garage_unseen' and mh not in SPECIAL_VEHICLES and not exp and not police and not pspec:
             raise fl.FeatureError('model_not_garageable')
         replace.append({'tid': tid, 'target': {'kind': kind, 'val': val}, 'model': mh, 'record': rec, 'plate': plate,
-                        'police': police, 'variant': variant})
+                        'police': police, 'variant': variant, **({'police_spec': True} if pspec else {})})
     # shared: cars from vehicle share codes or files (SHARED CARS; vehicleshare.py), EXPERIMENTAL only. Each is read
     # strictly and held against the catalogue here; it then goes in as an add (a free spot) or a replace (a car's spot)
     shared_raw = choice.get('shared')
@@ -4440,7 +4924,7 @@ def _choice(choice):
         moves.append({'kind': kind, 'val': val, 'to': (int(m.group(1), 16), bool(m.group(2)), int(m.group(3)))})
     if moves and not exp:
         raise fl.FeatureError('experimental_only')
-    # trunks: edit a vehicle's trunk storage size (0/2/4/6/10) and/or trunk slot items & stash bag contents
+    # trunks: edit a vehicle's trunk storage size (0/2/4/6/10, 16 with experimental) and/or trunk slot items & stash bag contents
     trunks_raw = choice.get('trunks')
     trunks_raw = [] if trunks_raw is None else trunks_raw
     if not isinstance(trunks_raw, list):
@@ -4491,18 +4975,18 @@ def _choice(choice):
         raise fl.FeatureError('experimental_only')
     if renumber and not exp:                            # RECORD NUMBERS: not tested on a PS5
         raise fl.FeatureError('experimental_only')
-    if unown:                                           # no car goes into, or moves within, a garage that goes
-        gone = set(unown)
+    if unown or recover:                                # no car goes into, or moves within, a garage that goes
+        gone = set(unown) | set(recover)
         for a in out:
             sp = a.get('spot')
             if isinstance(sp, tuple) and sp and sp[0] in gone:
                 raise fl.FeatureError('bad_spot', 'that garage is removed in this same edit')
         if any(mv['to'][0] in gone for mv in moves):
             raise fl.FeatureError('bad_spot', 'that garage is removed in this same edit')
-    return {'add': out, 'give': gives, 'ledger': ledger, 'unown': unown, 'experimental': exp, 'autosave': autosave, 'plates': edits,
+    return {'add': out, 'give': gives, 'ledger': ledger, 'unown': unown, 'recover': recover, 'experimental': exp, 'autosave': autosave, 'plates': edits,
             'upgrades': upgrades, 'remove': remove, 'replace': replace, 'untag': untag, 'untrack': untrack, 'tracker': tracker,
             'mods': mods, 'mmSwaps': swaps, 'finishes': finishes, 'sirens': sirens, 'owners': owners, 'moves': moves, 'specs': specs, 'trunks': trunks,
-            'condition': condition, 'renumber': renumber}
+            'condition': condition, 'renumber': renumber, 'bulletproof': protection}
 
 
 def _variant_of(a, mh, police, exp):
@@ -4917,6 +5401,14 @@ def _plan(req, v, ctx):
         if a.get('variant') is not None:
             return pv is not None and pv['key'] == a['variant']
         return pv is None and _is_police_look(r, look_recs, look_ids) == bool(a.get('police'))
+    # FIRST FREE SPOT (1.60.0; Discord, _sandyyshores_, 1.59.5: "the page shows one spot, but saving picks a different
+    # one, which clashes with another car and the whole save is refused"): every spot an add names for itself (a
+    # replacement's freed spot and a shared car's spot are added to the list after the page's adds) is held for it before
+    # a car without a spot of its own is placed, so the first free spot is never one that a car later in the list names.
+    # A car the page placed itself ("spotAuto") names the spot the page showed; it goes there while that spot is free,
+    # else to the first free spot, never refusing the save over a spot another free one can stand in for
+    reserved = {a['spot'] for a in req['add'] if not a['edition'] and not a.get('spot_auto')
+                and isinstance(a.get('spot'), tuple) and a['spot'][2] is not None}
     for a in req['add']:
         if a['edition']:
             continue
@@ -4929,16 +5421,31 @@ def _plan(req, v, ctx):
             if not vehicleshare.has_edition(v, MODELS[a['model']]['edition']):
                 raise fl.FeatureError('share_edition_missing')
         spot = a['spot']
-        if spot is None:
-            if not sh and not a.get('slot_model') and any(same_car(r, a) for r in v['vehicles']):
+        pick, auto = None, bool(a.get('spot_auto')) and spot is not None
+        if auto:
+            pid, ambient, k = spot
+            g = next((x for x in garages if x['pid'] == pid and x['ambient'] == ambient), None)
+            fits = g is not None and k is not None and k < g['capacity'] and (not ambient or req['experimental']) \
+                and pid not in NOT_IN_GAME
+            if fits and (pid, ambient, k) in taken and g['row'] is not None and not sh and not a.get('slot_model') and \
+                    any(r['parent_guid'] == g['row']['guid'] and r['slot'] == SPOT[k] and same_car(r, a) for r in v['vehicles']):
+                continue                                # the spot holds this car already: applying again changes nothing
+            if fits and (pid, ambient, k) not in taken and (pid, ambient, k) not in reserved:
+                pick = (g, k)
+            spot = None                                 # else the first free spot, as below
+        if pick is not None:
+            pass
+        elif spot is None:
+            if not auto and not sh and not a.get('slot_model') and any(same_car(r, a) for r in v['vehicles']):
                 continue                                # owned already: applying the edit again changes nothing
-            pick = None
             prio = {'garage': 0, 'unavailable': 0, 'safehouse': 1, 'story': 1, 'edition': 2}
             for g in sorted(garages, key=lambda g: (g['ambient'], prio.get(g['kind'], 3))):
-                if g['ambient'] and not req['experimental']:
-                    continue
+                if g['ambient'] and (auto or not req['experimental']):
+                    continue                            # a car the page placed never goes to parking by itself (#343)
+                if g['pid'] in NOT_IN_GAME:
+                    continue                            # nor into a garage the game doesn't show (NOT_IN_GAME)
                 for k in SPOT_ORDER[(g['capacity'], g['ambient'])]:
-                    if (g['pid'], g['ambient'], k) not in taken:
+                    if (g['pid'], g['ambient'], k) not in taken and (g['pid'], g['ambient'], k) not in reserved:
                         pick = (g, k)
                         break
                 if pick:
@@ -4946,7 +5453,7 @@ def _plan(req, v, ctx):
             if pick is None:
                 # free spots left only in a story safehouse's parking, which takes a car only with experimental: say so
                 # rather than "no free spot" (woodstret, 1.51.0: the page showed those spots as Free)
-                if any((g['pid'], True, k) not in taken for g in garages if g['ambient']
+                if not (auto and req['experimental']) and any((g['pid'], True, k) not in taken and (g['pid'], True, k) not in reserved for g in garages if g['ambient']
                        for k in SPOT_ORDER[(g['capacity'], True)]):
                     raise fl.FeatureError('parking_only')
                 raise fl.FeatureError('no_free_spot')
@@ -4970,7 +5477,7 @@ def _plan(req, v, ctx):
                 if not sh and not a.get('slot_model') and g['row'] is not None and any(r['parent_guid'] == g['row']['guid'] and same_car(r, a)
                                                 for r in v['vehicles']):
                     continue                            # that garage holds the model already: applying again changes nothing
-                k = next((x for x in SPOT_ORDER[(g['capacity'], ambient)] if (pid, ambient, x) not in taken), None)
+                k = next((x for x in SPOT_ORDER[(g['capacity'], ambient)] if (pid, ambient, x) not in taken and (pid, ambient, x) not in reserved), None)
                 if k is None:
                     raise fl.FeatureError('spot_taken')
             if k >= g['capacity']:
@@ -5084,8 +5591,11 @@ def _plan_upgrades(req, s, v):
         g, up = hits[0]
         if len(hits) != 1 or up['why']:
             raise fl.FeatureError('read_only')
+        up_mh = next((h for h, m in MODELS.items() if m['name'] == up['model']), None)
         add, rows_spec, words = [], [], []
         for uid in e['add']:
+            if uid == 'nitrous' and up_mh in BOOST_CRASH_MODELS:
+                raise fl.FeatureError('mod_boost_crash')   # BOOST ON A VEHICLE WITH NO ENGINE: the quick nitrous upgrade too
             if uid in up['blocked']:
                 raise fl.FeatureError('slot_in_use')
             if uid in up['installed']:
@@ -5527,6 +6037,8 @@ def _build(v, ctx, gives, adds, upgrades=()):
             if a['mode'] == 'donor':
                 key = _fresh32('sgarage/record/%08x/%d' % (mh, block[0] & M32), key_taken)
                 d = _donor(mh, True)
+                if 'bulletproof' in a:
+                    d = dict(d, bulletproof=a['bulletproof'])
                 records.append((key, d, a['plate'], None))  # RECORD NUMBERS: the edition's own fixed number
             rows.append(_vehicle_row(block[0], v['exclusive']['guid'], MODELS[mh]['item'], e['slot'], SPOT[0], e['serial'], key,
                                      e['delivered_bits'] if key else 0, e['garage'], e['delivered_preset'] if key else 0))
@@ -5584,6 +6096,8 @@ def _build(v, ctx, gives, adds, upgrades=()):
             key = _fresh32('sgarage/record/%08x/%d' % (mh, block[0] & M32), key_taken)
             # RECORD NUMBERS: a number no record of the save has (a donor numbered 0, the Rhino Tank's, keeps its 0)
             keep0 = rec_src.get('kind') != 'stock' and _record_num(bytes.fromhex(rec_src.get('hex', ''))) == 0
+            if 'bulletproof' in a:
+                rec_src = dict(rec_src, bulletproof=a['bulletproof'])
             records.append((key, rec_src, a['plate'], None if keep0 else _fresh_number(key, num_taken)))
         if sh:
             root = _vehicle_row(block[0], gguid, MODELS[mh]['item'], SPOT[k], SPOT[k], serial, key, PARKED_BITS, g['pid'], preset)
@@ -5763,6 +6277,8 @@ def _record_raw_bytes(d, plate=None, footer=DEFAULT_FOOTER, key=None, number=Non
         p = record_plate(raw)
         if p is None or p[0] != 'garage' or p[2] != plate or set(record_words(raw) or ()) & gpl.PLATE_TEXT_WORDS:
             raise fl.FeatureError('verify_failed')
+    if 'bulletproof' in d:
+        raw, crc = record_set_words(raw, _protection_words(record_words(raw), d['bulletproof']))
     if not WRITE_TRACKERS and set(record_words(raw) or ()) & set(TRACKER_WORDS):
         raise fl.FeatureError('verify_failed')          # TRACKERS: no record Save Garage writes carries a tracker word
     return raw, crc
@@ -6133,7 +6649,9 @@ def _clean_tracking(t, drop_serials):
 
 def _apply_removes(b, req):
     """Take out every car named by req['remove'] and the car each req['replace'] names, in one inventory and one
-    Vehicles-section write. Returns (new bytes, log, freed) where freed[target id] is ('ok', spot) for a car taken out
+    Vehicles-section write. Returns (new bytes, log, freed, rm_keys, rm_guids) where rm_keys/rm_guids are the record ids
+    and row GUIDs of the cars this edit takes out or swaps (so _apply_main can drop an in-place edit keyed on one of
+    them rather than fail with stale_item), and freed[target id] is ('ok', spot) for a car taken out
     of a garage spot, ('ok', None) for one taken from elsewhere, or ('absent', None) when no car matched (a clean
     no-op, so removing a car that isn't there changes nothing). Refuses (nothing written) with record_shared (the
     record is used by more than this car), remove_unsupported (a part outside the main and vehicle lists, which no
@@ -6191,7 +6709,11 @@ def _apply_removes(b, req):
             picked.add(row['guid'])
             chosen.append((row, spot, where))
     if not chosen:
-        return b, [], freed
+        return b, [], freed, set(), set()
+    # the record ids and row GUIDs of the cars this edit takes out (remove) or swaps (replace): an in-place experimental
+    # edit keyed on one of these has no car left to land on and is dropped, not raised as stale_item (_apply_main)
+    rm_keys = {row['cols'][V_KEY] & M32 for row, _s, _w in chosen if row['cols'][V_KEY] & M32}
+    rm_guids = {row['guid'] for row, _s, _w in chosen} | {row['guid'] & M64 for row, _s, _w in chosen}
     removed, drop_recs, log, seen, removed_serials = [], set(), [], set(), set()
     for row, spot, where in chosen:
         for r in _subtree(v, row['guid']):
@@ -6248,7 +6770,7 @@ def _apply_removes(b, req):
             tt2, changed = _clean_tracking(tt, drop_serials)
             if changed:
                 s.set_text(SEC_TRACK, tt2)
-    return s.build(), log, freed
+    return s.build(), log, freed, rm_keys, rm_guids
 
 
 # ---------------------------------------------------------------- removing a garage (REMOVING A GARAGE; GitHub #313)
@@ -6396,12 +6918,15 @@ def _cars_naming(v, pid, sub, recs, rec_by_id):
     return out
 
 
-def _unown_plan(v, recs, pid, origins=None):
+def _unown_plan(v, recs, pid, origins=None, recover=False):
     """What removing one owned property would do, or why it can't: {'removable', 'why' (a refusal code or None),
-    'detail', 'origin', 'evidence', 'cars', 'rows' (the inventory rows that go)}."""
+    'detail', 'origin', 'evidence', 'cars', 'rows' (the inventory rows that go)}. recover=True is the GitHub #544
+    RECOVERY path: it removes a story safehouse / unavailable / NOT_IN_GAME garage that Remove a garage refuses with
+    not_removable, so it skips the _unown_refusal and the who-gave-it checks, but still keeps the layout and the
+    never-delete-a-car checks (garage_has_cars)."""
     p = PROPERTIES[pid]
     o = v['owned'][pid]
-    why = _unown_refusal(pid)
+    why = None if recover else _unown_refusal(pid)
     origin, evidence = (origins or {}).get(pid, (None, None))
     rec_by_id = {}
     for i, rec in enumerate(recs):
@@ -6421,7 +6946,7 @@ def _unown_plan(v, recs, pid, origins=None):
         plan.update(why='not_removable', detail='%s: %s' % (label, UNOWN_WHY[why]))
     elif not o['shape_ok'] or len(own) != layout or any(r['list'] != 1 for r in own):
         plan.update(why='garage_layout', detail='%s: its rows are not the game’s layout' % label)
-    elif origin != 'given':
+    elif not recover and origin != 'given':
         plan.update(why='not_given_by_save_garage', detail='%s: %s' % (label, UNOWN_ORIGIN_WHY.get(origin, UNOWN_ORIGIN_WHY['unknown'])))
     elif cars:
         plan.update(why='garage_has_cars', detail='%s: %s' % (label, ', '.join('%s (%s)' % (c['label'], c['place']) for c in cars)))
@@ -6443,18 +6968,25 @@ def _write_ledger_drop(t, drop_ids):
     return t[:a + 1] + b','.join(keep) + t[z - 1:]
 
 
-def _apply_unown(b, req):
+def _apply_unown(b, req, recover=False):
     """REMOVING A GARAGE: each property of req['unown'] the save owns taken back out (the inverse of properties.give):
     its rows, its Items and ParentGuids entries, propertiesowned - 1 and, with req['ledger'], one $0 Real Estate entry.
     The unlock state stays. Refuses, nothing written, with what _unown_plan says; a property the save doesn't own is
-    skipped. Returns (new bytes, log)."""
+    skipped. Returns (new bytes, log).
+
+    recover=True is the GitHub #544 RECOVERY path (from req['recover']): it removes the story safehouses, story
+    properties, unavailable garages and NOT_IN_GAME garage that Remove a garage refuses with not_removable, to undo an
+    out-of-order safehouse give that broke the map and the Y Hotel valet. It mirrors the PS5-validated recovery: the
+    same row removal as _apply_unown, but it leaves propertiesowned exactly as the game wrote it (no - 1) and never
+    touches the bank history (no inverse give ran here). The Y Hotel is never a target (the parse keeps it)."""
     s = fl.Save(b)
     t = s.text(SEC_INV)
     v = _view(t)
-    targets = [pid for pid in req['unown'] if pid in v['owned']]
+    want = req['recover'] if recover else req['unown']
+    targets = [pid for pid in want if pid in v['owned']]
     log = [{'what': 'garage', 'step': 'property_remove', 'property': fl.hexid(pid), 'skipped': 'not_owned',
             'label': 'Garage removal skipped: %s is not owned' % property_label(pid), 'from': '', 'to': 'not owned'}
-           for pid in req['unown'] if pid not in v['owned']]
+           for pid in want if pid not in v['owned']]
     if not targets:
         return b, log
     ctx = _context(s, v)
@@ -6469,7 +7001,7 @@ def _apply_unown(b, req):
     origins = _garage_origins(v, ctx, ev)
     plans = {}
     for pid in targets:
-        plan = _unown_plan(v, recs, pid, origins)
+        plan = _unown_plan(v, recs, pid, origins, recover=recover)
         if not plan['removable']:
             raise fl.FeatureError(plan['why'], plan['detail'])
         plans[pid] = plan
@@ -6483,26 +7015,28 @@ def _apply_unown(b, req):
     for pid in targets:
         p = PROPERTIES[pid]
         rows = plans[pid]['rows']
-        origin, evidence = origins[pid]
+        origin, evidence = origins.get(pid, (None, None))
         hits = ctx['unlock'].get(pid) or []
         entries[pid] = {
             'what': 'garage', 'step': 'property_remove', 'property': fl.hexid(pid), 'kind': p['kind'],
-            'label': 'Garage removed (experimental): ' + property_label(pid), 'from': 'owned', 'to': 'not owned',
+            'label': ('Safehouse removed (recovery, experimental): ' if recover else 'Garage removed (experimental): ') + property_label(pid),
+            'from': 'owned', 'to': 'not owned', 'recover': recover,
             'experimental': True, 'tested': False, 'origin': origin, 'evidence': evidence,
             'rows': [{'guid': '%016x' % (r['guid'] & M64), 'item': fl.hexid(r['item']), 'slot': fl.hexid(r['slot']),
                       'what': 'property' if r is rows[0] else 'garage' if r['slot'] == S_GARAGE else 'container'} for r in rows],
             'parents': ['%016x' % (g & M64) for g in freed_parents if g in {r['guid'] for r in rows}],
             'catalog': {'section': fl.hexid(hits[0][1]), 'state': hits[0][3], 'kept': True} if len(hits) == 1 else None,
             'counted': p['counted'], 'ledger': None}
-    # stats: propertiesowned - 1 a counted garage
+    # stats: propertiesowned - 1 a counted garage. RECOVERY leaves the count exactly as the game wrote it (the PS5
+    # recovery did, and read() reported problem None), so it is not touched here.
     st = fl.Stats(s.text(fl.STATS))
-    counted = sum(1 for pid in targets if PROPERTIES[pid]['counted'])
+    counted = 0 if recover else sum(1 for pid in targets if PROPERTIES[pid]['counted'])
     if counted:
         old = st.value('propertiesowned')
         if isinstance(old, int) and not isinstance(old, bool) and old >= counted:
             st.set('propertiesowned', 0, old - counted, 'Properties owned')
-    # the ledger: one $0 Real Estate entry each, the newest first
-    if req['ledger'] and ev['zero'] and lt is not None:
+    # the ledger: one $0 Real Estate entry each, the newest first (never for RECOVERY: the bank history stays untouched)
+    if not recover and req['ledger'] and ev['zero'] and lt is not None:
         zero = sorted(ev['zero'], key=lambda e: -e[money.K_ENTRY])[:len(targets)]
         drop = {e[money.K_ENTRY] for e in zero}
         lt2 = _write_ledger_drop(lt, drop)
@@ -6553,6 +7087,16 @@ def unown_preview(b, pids):
     return {'ok': True, 'refused': None, 'detail': None, 'log': log}
 
 
+def recover_preview(b, pids):
+    """RECOVERY (#544), read only: what the out-of-order-safehouse recovery would change, or why it can't. Runs the edit
+    on a copy of the bytes (nothing is kept) and returns {'ok', 'refused', 'detail', 'log'}."""
+    try:
+        _out, log = apply(b, {'properties': {'recover': list(pids)}, 'experimental': True})
+    except fl.FeatureError as e:
+        return {'ok': False, 'refused': str(e), 'detail': getattr(e, 'detail', None), 'log': []}
+    return {'ok': True, 'refused': None, 'detail': None, 'log': log}
+
+
 def _replace_add(rep, spot, experimental):
     """The add the chosen replacement model becomes, in the freed spot, in the internal shape _plan takes."""
     if rep.get('standout'):                             # STANDOUT VEHICLES / GAME CONFIGURATION LOOKS in the freed spot
@@ -6566,7 +7110,8 @@ def _replace_add(rep, spot, experimental):
         return {'model': rep['model'], 'edition': False, 'record': 'auto', 'spot': spot, 'plate': rep['plate'],
                 'police': False, 'variant': None, 'mods': [], 'siren': None, 'owner': 0, 'shared': rep['shared']}
     return {'model': rep['model'], 'edition': False, 'record': rep['record'], 'spot': spot, 'plate': rep['plate'],
-            'police': rep.get('police', False), 'variant': rep.get('variant')}
+            'police': rep.get('police', False), 'variant': rep.get('variant'),
+            **({'police_spec': True} if rep.get('police_spec') else {})}   # POLICE SPEC: the add path writes it
 
 
 # ---------------------------------------------------------------- apply
@@ -6576,7 +7121,12 @@ def apply(b, choice):
     'variant': a police variant's key (optional, with 'police': true and 'experimental': true: POLICE VARIANTS)}],
     'tracker': bool (optional, TRACKER REMOVAL), 'untag': 'all' | [record id ...] (optional, RED TAG), 'untrack': [record id
     ...] (optional, REMOVE TRACKER: runs after remove and replace, before the rest), 'properties': {'give': [property ids], 'ledger':
-    bool, 'remove': [property ids] (optional, experimental only: REMOVING A GARAGE, after the cars remove takes out)},
+    bool, 'giveStory': [property ids] (optional, experimental only: the per-item confirm for giving a story safehouse /
+    unavailable / NOT_IN_GAME garage, GIVING A SAFEHOUSE OUT OF STORY ORDER; a give of one of those not in giveStory is
+    give_breaks_story), 'remove': [property ids] (optional, experimental only: REMOVING A GARAGE, after the cars remove
+    takes out), 'recover': [property ids] (optional, experimental only: RECOVERY, undo an out-of-order safehouse give;
+    removes the story safehouses, unavailable and NOT_IN_GAME garages Remove a garage refuses, never the Y Hotel
+    (safehouse_kept), leaving propertiesowned and the bank history as the game wrote them)},
     'plates': [{'key': record id, 'from': the plate read() gave, 'to': text}], 'upgrades': [{'key': record id,
     'add': ['turbo' | 'transmission' | 'nitrous']}], 'mods': [{'key': record id, 'set': {slot: part hex | None}}]
     (optional, experimental only: MODS; an add takes 'mods': {slot: part hex | None} too), 'sirens': [{'key': record id,
@@ -6588,8 +7138,13 @@ def apply(b, choice):
     'model': hash, 'record': 'auto' | 'donor' | 'none' (optional), 'plate': text (optional), 'police': bool (optional,
     the police look), 'variant': a police variant's key (optional, as for an add), 'standout': a preset (optional: a
     Standout Vehicle or game configuration look in the freed spot, as an add's 'standout', experimental and no police
-    look or variant with it)}], 'shared': [{'code': text | 'car': dict,
+    look or variant with it), 'policeSpec': bool (optional, the record on <model>_police_spec as for an add: POLICE
+    SPEC)}], 'shared': [{'code': text | 'car': dict,
     'spot' | 'replace' (optional), 'plate' (optional), 'name' (optional)}] (experimental only: SHARED CARS),
+    'bulletproof': [{'key': record id, 'on': bool | 'stack'}] (experimental, #370). An add accepts the same values.
+    True fits one grade per category (first fitted grade wins). 'stack' fits glass plus both tyre and body grades.
+    PS5 tests showed higher vehicle strength with all five parts. False removes all protection.
+    Omit to keep the original parts.
     'condition': [{'key': record id, 'repair': bool, 'refuel': bool, 'clean': bool}] (optional, experimental only:
     VEHICLE STATS AND CONDITION), 'renumber': 'all' | [record id ...] (optional, experimental only: RECORD NUMBERS,
     after untrack), 'experimental': bool,
@@ -6633,7 +7188,7 @@ def apply(b, choice):
 
 
 def _trunk_view(v, r):
-    """Read a vehicle's trunk row, capacity (0/2/4/6/10), slot items, and stash-bag contents."""
+    """Read a vehicle's trunk row, capacity (0/2/4/6/10/16), slot items, and stash-bag contents."""
     tr = next((k for k in v['kids'].get(r['guid'], ()) if k['slot'] == S_TRUNK), None)
     if tr is None:
         return {'size': 0, 'item': None, 'guid': None, 'slots': [], 'value': 0}
@@ -6690,6 +7245,37 @@ def _apply_trunks(b, req):
         tr = next((k for k in v['kids'].get(veh['guid'], ()) if k['slot'] == S_TRUNK), None)
         tsize = edit['size']
         tslots = edit['slots']
+        # GARAGEREFUSE (1.60.0): a row the Trunks tab never writes, that this car's trunk doesn't hold as it is, leaves
+        # this car's trunk as it is, said in the log; every other edit goes ahead
+        over = _trunk_over(v, tr, tslots) if tsize != 0 else []
+        if over:
+            rows = [{'item': fl.hexid(o['item']), 'qty': o['qty'], 'bag': fl.hexid(o['bag']) if o['bag'] is not None else None,
+                     'name': (_TRUNK_COMM_BY_ID.get(fl.hexid(o['item'])) or _TRUNK_BAG_BY_ID.get(fl.hexid(o['item']))
+                              or {'label': '0x' + fl.hexid(o['item'])})['label']} for o in over]
+            log.append({'what': 'garage', 'step': 'trunk', 'guid': '%016x' % edit['guid'], 'skipped': 'qty_over',
+                        'vehicle': vlabel, 'qtyMax': TRUNK_QTY_MAX, 'over': rows,
+                        'label': 'Trunk left as it is: %s (%s; a trunk slot or bag takes 1 to %d)' % (
+                            vlabel, ', '.join('%s x%d' % (o['name'], o['qty']) for o in rows), TRUNK_QTY_MAX)})
+            continue
+
+        # TRUNKLESS MODELS (1.60.0): no trunk row for a model the game gives none, unless experimental; that car is
+        # left as it is, said in the log, and every other edit goes ahead
+        if tr is None and (tsize in TRUNK_SIZES or tslots) and mh is not None and game_trunk(mh) == 0 \
+                and not req.get('experimental'):
+            log.append({'what': 'garage', 'step': 'trunk', 'guid': '%016x' % edit['guid'], 'skipped': 'no_trunk',
+                        'vehicle': vlabel,
+                        'label': 'Trunk not added: %s (the game gives this model no trunk)' % vlabel})
+            continue
+
+        # TRUNK16 (1.60.0, GitHub #382 by LeeXDA21, PS5-tested): a 16-slot trunk, or a bag in slots 11 to 16 of a trunk
+        # that isn't 16 slots already, only with experimental; that car is left as it is, said in the log. A car whose
+        # trunk is 16 slots already (written with experimental) is edited as any other
+        if not req.get('experimental') and (tr is None or tr['item'] != TRUNK_SIZES[16]) \
+                and (tsize in TRUNK_SIZES_EXP or (tsize != 0 and any(sl['slotIndex'] >= TRUNK_SLOTS_TESTED for sl in tslots or ()))):
+            log.append({'what': 'garage', 'step': 'trunk', 'guid': '%016x' % edit['guid'], 'skipped': 'trunk16',
+                        'vehicle': vlabel, 'size': 16,
+                        'label': 'Trunk left as it is: %s (a 16-slot trunk is experimental)' % vlabel})
+            continue
 
         # 1. Remove trunk completely if size == 0
         if tsize == 0:
@@ -6914,21 +7500,78 @@ def _write_repair_costs(t, v, plan):
     return t, v2
 
 
+def _drop_edits_for_removed(req, log, rm_keys, rm_guids):
+    """A car this same edit takes out (remove) or swaps (replace) has no record id left for an in-place experimental
+    edit to land on, so any such edit keyed on that car's record id or GUID is dropped here, with a log line, instead of
+    raising stale_item and failing the whole save. This matches the trunk and condition idiom (skip, say so, carry on).
+    The per-edit stale_item guard still catches a key that no remove in this same edit accounts for: those keys are not
+    in rm_keys/rm_guids, so they are left in place to be caught as a genuine stale draft."""
+    def _skip(step, what, key):
+        log.append({'what': 'garage', 'step': step, 'skipped': 'removed', 'key': fl.hexid(key) if key else None,
+                    'label': 'Skipped a %s on a car this save also removes.' % what})
+
+    for name, step, what in (('specs', 'spec', 'vehicle spec change'), ('mods', 'mods', 'mod change'),
+                             ('mmSwaps', 'mods', 'part swap'), ('bulletproof', 'mods', 'bulletproof change'),
+                             ('finishes', 'mods', 'paint finish'), ('sirens', 'siren', 'siren change'),
+                             ('plates', 'plate', 'plate change'), ('upgrades', 'upgrade', 'performance upgrade')):
+        lst = req.get(name)
+        if not lst:
+            continue
+        kept = []
+        for e in lst:
+            if (e['key'] & M32) in rm_keys:
+                _skip(step, what, e['key'] & M32)
+            else:
+                kept.append(e)
+        req[name] = kept
+
+    for name, step, what in (('untrack', 'untrack', 'tracker removal'), ('untag', 'untag', 'red tag clear'),
+                             ('renumber', 'renumber', 'record number change')):
+        lst = req.get(name)
+        if not lst or lst == 'all':                     # "all" only ever names cars still present, nothing to drop
+            continue
+        kept = []
+        for key in lst:
+            if (key & M32) in rm_keys:
+                _skip(step, what, key & M32)
+            else:
+                kept.append(key)
+        req[name] = kept
+
+    for name, step, what in (('owners', 'owner', 'registered character change'), ('moves', 'move', 'car move')):
+        lst = req.get(name)
+        if not lst:
+            continue
+        kept = []
+        for e in lst:
+            gone = (e['val'] in rm_guids) if e['kind'] == 'guid' else ((e['val'] & M32) in rm_keys)
+            if gone:
+                _skip(step, what, None if e['kind'] == 'guid' else (e['val'] & M32))
+            else:
+                kept.append(e)
+        req[name] = kept
+
+
 def _apply_main(b, req):
     """_apply less the trunk edits. The trunk edit of a car an add puts in ("trunkEdit") goes to req['_added_trunks'],
     with the car's GUID."""
     log = []
     if req['remove'] or req['replace']:
-        b, log, freed = _apply_removes(b, req)
+        b, log, freed, rm_keys, rm_guids = _apply_removes(b, req)
         for rep in req['replace']:
             status, spot = freed.get(rep['tid'], ('absent', None))
             if status == 'ok':                          # the car was there and in a garage spot; fill the freed spot
                 if spot is not None and spot[0] in (req.get('unown') or ()):
                     raise fl.FeatureError('bad_spot', 'that garage is removed in this same edit')
                 req['add'].append(_replace_add(rep, spot, req['experimental']))
+        if rm_keys or rm_guids:                         # a car this edit removes/replaces can't also be edited in place
+            _drop_edits_for_removed(req, log, rm_keys, rm_guids)
     if req.get('unown'):                                # REMOVING A GARAGE (#313), after the cars the edit takes out
         b, ulog = _apply_unown(b, req)
         log += ulog
+    if req.get('recover'):                              # RECOVERY (#544): undo an out-of-order safehouse give
+        b, rlog = _apply_unown(b, req, recover=True)
+        log += rlog
     if req['untrack']:                                  # trackers out of parked cars (REMOVE TRACKER), in place
         b, ulog = _apply_untrack(b, req)
         log += ulog
@@ -6946,6 +7589,9 @@ def _apply_main(b, req):
     if req.get('mmSwaps'):                              # EXPCODES' FORK: Merge Cars, parts of other cars on parked cars
         b, wlog = _apply_mods(b, {'mods': req['mmSwaps']})
         log += wlog
+    if req.get('bulletproof'):
+        b, blog = _apply_mods(b, {'mods': req['bulletproof']})
+        log += blog
     if req.get('finishes'):                             # PAINT FINISH (1.57.0; EXPERIMENTAL), after the mods
         b, flog = _apply_mods(b, {'mods': req['finishes']})
         log += flog
@@ -7071,6 +7717,11 @@ def _apply_main(b, req):
                     raise fl.FeatureError('verify_failed')
         for o in objects:
             a = o.get('add')
+            if a and 'bulletproof' in a:
+                got = record_words(bytes(by_key[o['key']][K_REC_BYTES]['$data']))
+                if not _protection_ok(got) or _protection(got) != (list(PROTECTION) if a['bulletproof'] else []) or \
+                        _protection_stacked(got) != (a['bulletproof'] == 'stack'):
+                    raise fl.FeatureError('verify_failed')
             if not a or not a.get('mods') or not o['key']:
                 continue
             got = record_words(bytes(by_key[o['key']][K_REC_BYTES]['$data'])) or ()
@@ -7169,12 +7820,18 @@ def _apply_main(b, req):
             g = a['garage']
             name = vn.text(sh['n1'], sh['n2'])
             plate = plate_text(sh['plate'])
+            left = sh.get('skipped') or []              # vehicleshare PARTS FROM OTHER CARS IN A CODE: left out, and why
             log.append({'what': 'garage', 'step': 'shared', 'model': fl.hexid(mh), 'key': fl.hexid(o['key']),
-                        'label': 'Shared car added: %s%s (%s%s, spot %d of %d), plate %s' % (
+                        'label': 'Shared car added: %s%s (%s%s, spot %d of %d), plate %s%s' % (
                             model_label(mh), ' "%s"' % name if name else '', property_label(g['pid']),
-                            ', parking' if g['ambient'] else '', a['k'] + 1, g['capacity'], plate or 'picked by the game'),
+                            ', parking' if g['ambient'] else '', a['k'] + 1, g['capacity'], plate or 'picked by the game',
+                            '; %d part%s from other cars left out, this model has no %s' % (
+                                len(left), '' if len(left) == 1 else 's',
+                                ', '.join(sorted({gmods.LABELS.get(x['slot'], x['slot']) for x in left})).lower())
+                            if left else ''),
                         'from': '', 'to': 'added', 'spot': o['spot'], 'property': fl.hexid(g['pid']), 'record': 'shared',
                         'plate': plate, 'appName': name, 'words': len(sh['build']['parts']), 'rows': len(o['rows']),
+                        'skipped': [{'word': x['word'], 'slot': x['slot'], 'why': x['why']} for x in left],
                         'experimental': True, 'tested': True})
             continue
         so = a.get('standout')
@@ -7190,6 +7847,7 @@ def _apply_main(b, req):
                         'label': 'Edition car added: %s (%s)' % (model_label(mh), e['edition']), 'from': '',
                         'to': 'delivered' if o['key'] else 'waiting for delivery', 'garage': fl.hexid(e['garage']),
                         'record': a['mode'], 'donor': rec, 'plate': plate, 'plateWordDropped': word, 'trunk': e['trunk'],
+                        **({'bulletproof': a['bulletproof'], 'experimental': True} if 'bulletproof' in a else {}),
                         'rows': len(o['rows'])})
         else:
             g = a['garage']
@@ -7212,7 +7870,8 @@ def _apply_main(b, req):
                         'slotModel': fl.hexid(a['slot_model']) if a.get('slot_model') else None,
                         'armed': bool(a.get('armed')),
                         'policeSpec': bool(a.get('police_spec')),
-                        'experimental': bool(so) or bool(a.get('slot_model')) or g['ambient'] or PROPERTIES[g['pid']]['kind'] in EXPERIMENTAL_KINDS
+                        **({'bulletproof': a['bulletproof']} if 'bulletproof' in a else {}),
+                        'experimental': 'bulletproof' in a or bool(so) or bool(a.get('slot_model')) or g['ambient'] or PROPERTIES[g['pid']]['kind'] in EXPERIMENTAL_KINDS
                         or (a.get('police_spec') and mh not in POLICE_SPEC_PS5) or _gamebuild_gated(mh, d)
                         or bool(a.get('variant') and gpv.BY_KEY[a['variant']].get('experimental'))})
     txt, slog = st.apply()
@@ -7337,6 +7996,7 @@ def read(b):
             continue
         # look: a game configuration look (GAME CONFIGURATION LOOKS), config its configuration number for the 3D view
         out['standouts'].append({'model': fl.hexid(mh), 'preset': fl.hexid(preset), 'name': row['name'],
+                                 **_build_protection(row),
                                  'bytes': row['bytes'], 'children': len(row['children']),
                                  'registered': bool(row['children'] and row['children'][0][1] == S_REGISTRATION),
                                  'plate': standout.PLATES.get((mh, preset)), 'image': standout.picture(mh, preset),
@@ -7387,6 +8047,7 @@ def read(b):
             if isinstance(rec, dict) and isinstance(rec.get(K_REC_ID), int):
                 rec_by_id.setdefault(rec[K_REC_ID] & M32, []).append(i)
         tags = _untag_state(v, _record_numbers(s))
+        key_counts = _vehicle_key_counts(v)
         for r in v['vehicles']:
             par = v['by_guid'].get(r['parent_guid'])
             mh_inv = next((m['hash'] for m in MODELS.values() if m['item'] == r['item']), None)
@@ -7442,11 +8103,27 @@ def read(b):
             share_why = 'share_not_parked' if where != 'garage' or spot_id is None else \
                 'read_only' if ':ambient' in spot_id or modded else 'vehicle_active' if tracked else \
                 'share_no_record' if not (cars.get(r['guid']) or {}).get('key') else \
-                'model_held_back' if mh_inv in HELD_BACK else 'share_edition_car' if mh_inv in EDITIONS else None
+                'model_held_back' if mh_inv in HELD_BACK else \
+                'share_edition_car' if edition_copy(mh_inv, r, _record_model(raw_r)) else None
+            if storage in ('personal', 'pool'):
+                import vehicleshare
+                if not key_r:
+                    share_why = 'share_no_record'
+                elif key_counts[key_r] != 1 or len(idx_r) > 1:
+                    share_why = 'record_shared'
+                else:
+                    share_why = vehicleshare.storage_refusal(v, r, raw_r)
+            prot_edit = _protection_ok(words_r) and mh_inv not in HELD_BACK \
+                and (car_mods.get(r['guid']) or {}).get('why', 'layout') in (None, 'no_slots')
             vehicles.append({'model': fl.hexid(mh) if mh is not None else None, 'item': fl.hexid(r['item']),
                              'label': label, 'where': where,
                              'storage': storage, 'guid': '%016x' % (r['guid'] & M64), 'tracked': tracked,
                              'modded': modded, 'slotModel': slot_model, 'owner': owner,
+                             # 1.62.0 (biggestcomet41): a ScooterBrothers call (AIRCRAFT CALLED WITH SCOOTERBROTHERS):
+                             # the spot holds the road car's item and only the record is this vehicle's, so the parts,
+                             # plate and upgrade editors, which read the record against the row's model, leave it alone
+                             # (their why reads 'layout'); the page says why in words of its own
+                             'callOnly': bool(modded and slot_model is not None and mh in CALL_ANY),
                              'policeOf': fl.hexid(police_of) if police_of is not None else None,
                              # a police look (Police Tempesta, Police '19 Buffalo, or a police variant; POLICE LOOK)
                              'policeLook': pvar is not None or _is_police_look(r, recs_list, rec_by_id),
@@ -7490,6 +8167,14 @@ def read(b):
                              'modEdit': r['guid'] in car_mods and car_mods[r['guid']]['why'] is None,
                              'modWhy': (car_mods.get(r['guid']) or {'why': 'layout'})['why'],
                              'mods': _mods_view(car_mods.get(r['guid'])),
+                             'protection': _protection(words_r) if words_r else None,
+                             'protectionStacked': _protection_stacked(words_r),
+                             # BODY ARMOUR GRADES: a body grade bullets went through (_01, _02 or _04 alone)
+                             'protectionWeak': _protection_weak(words_r),
+                             'protectionEdit': prot_edit,
+                             # WHEEL EDIT KEEPS BULLETPROOF (red.john666): glass and body are there but the run-flat
+                             # tyre armour was dropped in game when the wheels changed; Make Bulletproof restores it
+                             'protectionTyresDropped': prot_edit and bool(words_r) and _protection_tyres_dropped(words_r),
                              # PAINT FINISH (1.57.0; EXPERIMENTAL): the finish its paint type words are, and whether
                              # "finishes" can change it (edit) or why not (why: a MODS why, paint_layout, paint_pns)
                              'paintFinish': _finish_view(_finish_state(car_mods.get(r['guid']), v, r)),
@@ -7513,6 +8198,9 @@ def read(b):
                              'appName': vn.text(r['cols'][V_B3], r['cols'][V_A5]),
                              'nameWords': [fl.hexid(r['cols'][V_B3] & M32), fl.hexid(r['cols'][V_A5] & M32)],
                              'trunk': _trunk_view(v, r),
+                             # TRUNKLESS MODELS (1.60.0): the trunk the game gives the model, 0 none, None not known
+                             # (by the vehicle row's own item, as _apply_trunks reads it)
+                             'trunkGame': game_trunk(mh_inv) if mh_inv is not None else None,
                              'shareable': share_why is None, 'shareWhy': share_why,
                              'perf': perf_r, 'condition': cond_r, 'conditionEdit': cond_why is None,
                              'conditionWhy': cond_why, 'repairCost': vst.repair_cost(r['cols'][V_REPAIR])})
@@ -7545,7 +8233,9 @@ def read(b):
                 spots.append({'id': _spot_id(g['pid'], g['ambient'], k), 'property': fl.hexid(g['pid']), 'label': property_label(g['pid']),
                               'garage': 'garage_0%d' % g['capacity'], 'ambient': g['ambient'], 'index': k,
                               'free': (g['pid'], g['ambient'], k) not in taken,
-                              'experimental': g['ambient']})
+                              'experimental': g['ambient'] or g['pid'] in NOT_IN_GAME,
+                              # a spot of a garage the game doesn't show (NOT_IN_GAME)
+                              'notInGame': g['pid'] in NOT_IN_GAME})
         out['spots'] = spots
         out['freeSpots'] = sum(1 for x in spots if x['free'] and not x['experimental'])
         st = fl.Stats(s.text(fl.STATS))
@@ -7564,6 +8254,12 @@ def read(b):
                 removal[pid] = {'removable': pl['removable'], 'why': pl['why'], 'detail': pl['detail'],
                                 'reason': _unown_refusal(pid), 'origin': pl['origin'], 'evidence': pl['evidence'],
                                 'cars': pl['cars'], 'rows': len(pl['rows'])}
+                # RECOVERY (#544): for a story safehouse / unavailable / NOT_IN_GAME garage that Remove a garage refuses,
+                # whether the recovery could take it back out (never the Y Hotel, whose valet is kept)
+                if _recoverable(pid):
+                    rp = _unown_plan(v, recs_list, pid, origins, recover=True)
+                    removal[pid]['recover'] = {'recoverable': rp['removable'], 'why': rp['why'], 'detail': rp['detail'],
+                                               'cars': rp['cars'], 'rows': len(rp['rows'])}
         out['garageRemoval']['ledger'] = {'zero': len(ev['zero']), 'paid': [-e[money.K_DELTA] for e in ev['paid']],
                                           'complete': ev['complete'], 'entries': ev['entries']}
     props = []
@@ -7572,7 +8268,9 @@ def read(b):
         st_ = (ctx['unlock'].get(pid) or [None])[0] if ctx else None
         props.append({'id': fl.hexid(pid), 'kind': p['kind'], 'label': property_label(pid), 'name': p['name'],
                       'owned': o is not None, 'layoutOk': o['shape_ok'] if o else None,
-                      'experimental': p['kind'] in EXPERIMENTAL_KINDS, 'layout': p['layout'],
+                      'experimental': p['kind'] in EXPERIMENTAL_KINDS or pid in NOT_IN_GAME, 'layout': p['layout'],
+                      # GARAGES THE GAME DOESN'T SHOW (NOT_IN_GAME): False for a property the game shows no garage for
+                      'inGame': pid not in NOT_IN_GAME,
                       'garages': [{'garage': 'garage_0%d' % GARAGES[c[3]], 'ambient': c[1] == S_AMBIENT}
                                   for c in p['containers'] if c[3] in GARAGES],
                       'catalog': st_[3] if st_ else None, 'counted': p['counted'], 'sold': p['sold'],
@@ -7586,7 +8284,7 @@ def read(b):
         d = _donor(mh, False)
         child_rows = _vehicle_child_rows(mh)
         cat.append({'model': fl.hexid(mh), 'name': m['name'], 'label': m['label'], 'class': m['class'], 'tag': m['tag'],
-                    'seen': m['seen'], 'trunk': m['trunk'], 'trunkFrom': TRUNK_FROM.get(mh), 'edition': m['edition'] or None,
+                    'seen': m['seen'], 'trunk': m['trunk'], 'trunkFrom': TRUNK_FROM.get(mh), 'trunkGame': game_trunk(mh), 'edition': m['edition'] or None,
                     'reason': m['reason'],
                     # an add-on's car whose add-on this save shows no sign of: added only with experimental
                     # (edition_not_owned, EDITION ADD-ON CARS in the module notes)
@@ -7600,12 +8298,14 @@ def read(b):
                     # the police look (POLICE LOOK in the module notes): added with "police": true;
                     # the rows and record bytes it writes, for the page's estimate
                     'policeLook': mh in police,
+                    'policeProtection': _protection(_build_words(_police_build(mh))) if mh in police else [],
                     'policeRows': len(_written_child_rows(mh, True)) if mh in police else None,
                     'policeBytes': _police_build(mh)['bytes'] if mh in police else None,
                     # the police variants of the model (POLICE VARIANTS), added without experimental since 1.51.0
                     'policeVariants': [{'id': fl.hexid(x['key']), 'label': x['label'], 'ps5': x['ps5'],
                                         'rows': len(_written_child_rows(mh, True, x['key'])),
                                         'bytes': _police_build(mh, x['key'])['bytes'],
+                                        **_build_protection(_police_build(mh, x['key'])),
                                         'stripped': [n for n, _ in x['stripped'] if n != 'marker'],
                                         'roofBar': list(x['roof_bar']), 'slicktop': x['slicktop'], 'kind': x['kind'],
                                         'config': x['config'], 'standout': x['preset'] is not None,
@@ -7618,7 +8318,7 @@ def read(b):
                     'gameBuild': bool(d and d.get('source') == 'gamedata'),
                     'gameBuildConfig': d.get('configNumber') if d and d.get('source') == 'gamedata' else None,
                     'donor': {'source': d['source'], 'words': d['words'], 'bytes': d['bytes'], 'upgrades': list(d['upgrades']),
-                              'note': d['note']} if d else None,
+                              'note': d['note'], **_build_protection(d)} if d else None,
                     'editionCar': EDITIONS[mh]['edition'] if mh in EDITIONS else None,
                     # AIRCRAFT CALLED WITH SCOOTERBROTHERS: an aircraft or other CALLABLE model that can take a road car's
                     # slot (it has a record), and a road car that can lend its slot ("slotModel")
@@ -7667,6 +8367,7 @@ def read(b):
         eds.append({'model': fl.hexid(mh), 'name': e['model'], 'label': model_label(mh), 'edition': e['edition'],
                     'garage': fl.hexid(e['garage']), 'garageLabel': property_label(e['garage']), 'owned': have,
                     'donor': bool(e['donor']),
+                    **_build_protection(e['donor']),
                     # added only with experimental (edition_not_delivered): the GTA+ Elegy, issue #85
                     'experimental': mh in EDITION_EXPERIMENTAL,
                     # its edition garage holds only this car (EDITION_GARAGE_ONLY): the page warns before removing it

@@ -97,12 +97,15 @@ class PageShowsSaveForARemoval(unittest.TestCase):
         script = r"""
 const wdKey = (who, id, gun) => `${who}|${id}|${gun || ''}`, wdCount = i => Object.keys(i || {}).length, rmCount = r => Object.keys(r || {}).length;
 const shCount = () => 0, shEdit = () => ({}), gaCount = () => 0, gaEdit = () => ({}), gaSig = () => '', consCount = () => 0, fiCount = f => (Array.isArray(f) ? f.length : 0);
+const gtCount = f => (Array.isArray(f) ? f.length : 0);   // give tools early (#499), not staged here
 const rcCount = () => 0, rcEdit = () => ({});   // Remove owned clothing (1.52.0), not staged here
 const ggCount = () => 0, ggEdit = () => ({}), ggKey = () => '', ggRmKey = () => '';   // what a gun has (1.56.0), not staged here
 const ttCount = () => 0, ttKey = () => '', bbCount = () => 0, bbEdit = () => ({});   // retired tattoos (1.52.0, tattoos.py), the Barber (1.55.0), not staged here
 const nlCount = () => 0, nlEdit = () => ({});   // the nail salon (1.56.0, nails.py), not staged here
 const clCount = () => 0, clEdit = () => ({});   // Character looks (1.57.0, charlooks.py), not staged here
+const eyeCount = () => 0, eyeEdit = () => ({});   // eye colour (1.67.0, eyecolour.py), not staged here
 const mcCount = () => 0, mcEdit = () => ({}), mcKey = () => '';   // Character glitches (1.57.0, mmchar.py), not staged here
+const ndCount = () => 0, ndEdit = () => ({});   // clothes worn over an NPC look (1.60.0, npcdress.py), not staged here
 const scCount = c => (Array.isArray(c?.bankRows) ? c.bankRows.length : 0);   // Inventory slots' cleanup (1.57.1, invslots.py), not staged here
 const S = {drafts: {}, comp: {}};
 """ + app[start:end] + r"""
