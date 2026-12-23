@@ -9,6 +9,27 @@ window.__sgSmokeChecks = JSON.stringify((() => {
         checks.previewViewport = document.documentElement.hasAttribute('data-sg-ios-preview') &&
             viewport.includes('maximum-scale=1') && viewport.includes('user-scalable=no') &&
             Math.abs((window.visualViewport?.scale ?? 0) - 1) < .01;
+        // Use the same markup/classes as clSliders, but no player data or change events.
+        // This is a layout regression, in addition to the actual save round trip below.
+        const testCard = document.createElement('section');
+        testCard.className = 'bs-view';
+        testCard.innerHTML = '<div class="cl-sliders"><div class="cl-sl-list"><div class="cl-sl">' +
+            '<label>Body weight: long translated label</label><input type="range" min="0" max="10" value="5">' +
+            '<output class="cl-sl-v">+1.0</output><span class="cl-sl-n">in the save</span>' +
+            '<button class="btn small quiet cl-sl-x" type="button">×</button></div></div></div>';
+        q('#main').prepend(testCard);
+        try {
+            const row = testCard.querySelector('.cl-sl'), range = row.querySelector('input');
+            const r = range.getBoundingClientRect(), b = row.getBoundingClientRect();
+            const reset = row.querySelector('button').getBoundingClientRect();
+            checks.bodySliderLayout = r.width >= b.width * .92 && r.height >= 44 &&
+                reset.width >= 44 && reset.height >= 44 && r.top >= reset.bottom &&
+                getComputedStyle(range).touchAction === 'none';
+            checks.pageWidthFixed = document.documentElement.scrollWidth <= window.innerWidth + 1 &&
+                getComputedStyle(document.documentElement).overflowX === 'clip';
+        } finally {
+            testCard.remove();
+        }
         q('#find-pill')?.click();
         const dialog = q('#find-dialog');
         const input = q('#find-q');

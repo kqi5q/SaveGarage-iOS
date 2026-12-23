@@ -30,6 +30,10 @@ class GarageMobile(toga.App):
         self.last_ui_probe = None
         self.startup_probe_installed = False
         self.retry_button = toga.Button('Retry original interface', on_press=self.retry_interface)
+        # Separate from WebKit: rotate the actual iOS scene, not CSS coordinates.
+        self.rotate_button = toga.Button("↔ Rotate / تدوير الشاشة", on_press=self.toggle_orientation,
+                                         style=toga.style.Pack(height=44))
+        self.rotate_button.style.display = "none"
         self.error = None
         self.stage = "Preparing local engine"
         self.ready = False
@@ -38,10 +42,49 @@ class GarageMobile(toga.App):
         self.log = toga.MultilineTextInput(readonly=True, style=toga.style.Pack(flex=1))
         self.retry_button.enabled = False
         self.retry_button.style.display = "none"
-        self.layout = toga.Box(children=[self.status, self.browser, self.retry_button],
+        self.layout = toga.Box(children=[self.status, self.rotate_button, self.browser, self.retry_button],
                                style=toga.style.Pack(direction="column", flex=1))
         self.main_window.content = self.layout
         self.main_window.show()
+
+    async def toggle_orientation(self, widget, **kwargs):
+        """Request portrait or landscape through the public UIKit iOS 16+ API."""
+        if not self.loaded:
+            return
+        self.rotate_button.enabled = False
+        try:
+            from rubicon.objc import ObjCClass
+
+            window = self.browser._impl.native.window
+            scene = window.windowScene if window else None
+            if not scene:
+                raise RuntimeError("No active window scene")
+            # UIInterfaceOrientationLandscapeLeft/Right == 3/4;
+            # UIInterfaceOrientationMaskPortrait == 1 << 1, Landscape == both.
+            was_landscape = int(scene.interfaceOrientation) in (3, 4)
+            target_landscape = not was_landscape
+            mask = ((1 << 3) | (1 << 4)) if target_landscape else (1 << 1)
+            preferences = ObjCClass("UIWindowSceneGeometryPreferencesIOS").alloc().initWithInterfaceOrientations_(mask)
+            controller = window.rootViewController
+            if controller:
+                controller.setNeedsUpdateOfSupportedInterfaceOrientations()
+            scene.requestGeometryUpdateWithPreferences_errorHandler_(preferences, None)
+            # A request is not a successful rotation: confirm the scene changed.
+            for _ in range(15):
+                await asyncio.sleep(0.2)
+                if (int(scene.interfaceOrientation) in (3, 4)) == target_landscape:
+                    return
+            raise RuntimeError("iOS did not change the scene orientation")
+        except Exception as exc:
+            print(f"SAVEGARAGE_ROTATION_UNAVAILABLE: {type(exc).__name__}", flush=True)
+            await self.main_window.dialog(toga.InfoDialog(
+                "Rotation / التدوير",
+                "Turn off Portrait Orientation Lock and rotate your iPhone. "
+                "This container may not support app-requested rotation.\n"
+                "أوقف قفل الاتجاه الطولي ولف الآيفون. قد لا يدعم المشغّل تدوير التطبيق."
+            ))
+        finally:
+            self.rotate_button.enabled = True
 
     async def on_running(self, **kwargs):
         try:
@@ -293,6 +336,15 @@ class GarageMobile(toga.App):
                     # Keep the native view tree intact while confirming startup.
                     print(f"SAVEGARAGE_UI_READY: {time.monotonic() - self.startup_started:.2f}s", flush=True)
                     self.status.style.display = "none"
+                    self.rotate_button.style.display = "pack"
+                    # Fix horizontal bounce in the native root while preserving vertical
+                    # scrolling and the web content's own interactive elements.
+                    try:
+                        scroll = self.browser._impl.native.scrollView
+                        scroll.alwaysBounceHorizontal = False
+                        scroll.directionalLockEnabled = True
+                    except Exception as exc:
+                        print(f"SAVEGARAGE_SCROLL_SETUP: {type(exc).__name__}", flush=True)
                     smoke = Path(__file__).parent / "simulator_ui.js"
                     if smoke.is_file():
                         await self.simulator_checkpoint("original-editor")
@@ -350,7 +402,7 @@ class GarageMobile(toga.App):
                     "window.__sgSmokeChecks || '{}'"
                 ), timeout=25)
             checks = json.loads(snapshot)
-            expected = {"searchOpens", "searchFindsLocalPicker", "searchCloses", "localPickerOpens", "fixtureSelected", "previewViewport", "searchFitsPhone", "localFileTouchTarget"}
+            expected = {"searchOpens", "searchFindsLocalPicker", "searchCloses", "localPickerOpens", "fixtureSelected", "previewViewport", "searchFitsPhone", "localFileTouchTarget", "bodySliderLayout", "pageWidthFixed"}
             passed = set(checks) == expected and all(v is True for v in checks.values())
             print("SAVEGARAGE_UI_SMOKE: " + json.dumps(checks, sort_keys=True), flush=True)
             if not passed:

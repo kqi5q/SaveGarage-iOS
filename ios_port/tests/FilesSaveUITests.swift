@@ -4,7 +4,7 @@ final class FilesSaveUITests: XCTestCase {
     @MainActor
     func testSystemSaveButtonWritesFixture() throws {
         continueAfterFailure = false
-        let app = XCUIApplication(bundleIdentifier: "io.github.kqi5q.preview.garagemobile")
+        let app = XCUIApplication(bundleIdentifier: "io.github.kqi5q.preview2.garagemobile")
         app.launch()
 
         let save = app.navigationBars.buttons["Save"].firstMatch

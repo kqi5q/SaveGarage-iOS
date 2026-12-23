@@ -37,6 +37,8 @@ jobs:
           python ios_port/tools/patch_ui.py ios_port/src/garagemobile/upstream/ui/app.js
       - name: Verify local save transport drops and selection safety
         run: node ios_port/tests/save_transport.test.cjs
+      - name: Verify orientation requests with mocked UIKit
+        run: python -m unittest discover -s ios_port/tests -p test_preview_orientation.py -v
       - name: Validate Python syntax and original engine HTTP
         working-directory: ios_port
         run: |
@@ -136,7 +138,7 @@ jobs:
           ats["NSAllowsLocalNetworking"] = True
           exceptions = ats.setdefault("NSExceptionDomains", {})
           exceptions.setdefault("127.0.0.1", {})["NSExceptionAllowsInsecureHTTPLoads"] = True
-          info["CFBundleDisplayName"] = "Garage Preview"
+          info["CFBundleDisplayName"] = "Garage Preview 2"
           info["NSLocalNetworkUsageDescription"] = "Connect to your own PlayStation on your local network."
           p.write_bytes(plistlib.dumps(info))
           assert plistlib.loads(p.read_bytes())["NSAppTransportSecurity"]["NSAllowsLocalNetworking"]
