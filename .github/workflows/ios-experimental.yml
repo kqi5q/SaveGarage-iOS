@@ -18,9 +18,9 @@ permissions:
   contents: read
 jobs:
   build:
-    # GitHub repeatedly failed to allocate ARM runners. Simulator tests can
-    # run on Intel; the generic iphoneos build below still targets arm64.
-    runs-on: macos-15-intel
+    # Try the alternate standard Intel image after repeated allocation errors.
+    # The generic iphoneos build still targets arm64; all tests stay enabled.
+    runs-on: macos-26-intel
     timeout-minutes: 50
     steps:
       - uses: actions/checkout@v4
