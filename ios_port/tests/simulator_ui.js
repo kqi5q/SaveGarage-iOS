@@ -30,6 +30,38 @@ window.__sgSmokeChecks = JSON.stringify((() => {
         } finally {
             testCard.remove();
         }
+        // Geometry regression uses the shipped CSS, the same wrapper markup,
+        // controls and panels as the Wardrobe module. No save or 3D assets needed.
+        const style = document.createElement('style');
+        style.textContent = __SG_WARDROBE_CSS__;
+        document.head.append(style);
+        const shell = document.createElement('div');
+        shell.className = 'wdx wdx-shell';
+        Object.assign(shell.dataset, {wdxLayout:'phone',wdxFull:'true',wdxSheet:'half',wdxPanel:'browse',wdxQuick:'false',wdxPhoto:'false'});
+        shell.innerHTML = '<header class="wdx-bar"><button class="wdx-sb">Back</button><div class="wdx-who"><button class="wdx-who-b">Lucia</button><button class="wdx-who-b">Jason</button></div><div class="wdx-bar-end"><button class="wdx-sb">Undo</button><button class="wdx-sb">Redo</button><button class="wdx-sb">More</button></div></header>' +
+          '<section class="wdx-stage"><div class="wdx-view"></div></section><div class="sg-ios-sheet-controls"><button class="wdx-grip"><span></span></button><button class="sg-ios-sheet-mode">3D</button><button class="sg-ios-sheet-mode">Split</button><button class="sg-ios-sheet-mode">List</button></div>' +
+          '<div class="wdx-side"><section class="wdx-panel wdx-p-browse"><div class="wdx-browse"><div class="wdx-br"><div class="wdx-br-body"><div class="wdx-br-cats"><label class="sg-ios-category"><select><option>Everything · 1387</option><option>Full outfits · 21</option></select></label><button data-wdx-cat="all">Everything</button></div><div class="wdx-br-main"><div class="wdx-br-scroll"></div></div></div></div></div></section></div>' +
+          '<footer class="wdx-foot"><nav class="wdx-tabs"><button class="wdx-tab">Looks</button><button class="wdx-tab">Browse</button><button class="wdx-tab">Wearing</button><button class="wdx-tab">Share</button><button class="wdx-tab wdx-tab-write" data-wdx-write>Write</button></nav></footer>';
+        document.body.append(shell);
+        try {
+          const stage = shell.querySelector('.wdx-stage'), panel = shell.querySelector('.wdx-panel'), write = shell.querySelector('[data-wdx-write]');
+          const viewportH = shell.getBoundingClientRect().height;
+          const splitStage = stage.getBoundingClientRect().height, splitPanel = panel.getBoundingClientRect().height;
+          checks.wardrobeSplit = splitStage >= Math.min(200, viewportH * .29) && splitPanel > 80;
+          const picker = shell.querySelector('select');
+          checks.wardrobeCategory = visible(picker) && picker.getBoundingClientRect().height >= 44 &&
+            getComputedStyle(shell.querySelector('[data-wdx-cat]')).display === 'none';
+          const fits = () => write.getBoundingClientRect().height >= 44 && write.getBoundingClientRect().bottom <= window.innerHeight + 1 &&
+            shell.getBoundingClientRect().right <= window.innerWidth + 1;
+          let dockFits = fits();
+          shell.dataset.wdxSheet = 'peek';
+          const previewStage = stage.getBoundingClientRect().height;
+          checks.wardrobePreview = previewStage > splitStage + 50 && getComputedStyle(panel).visibility === 'hidden';
+          dockFits = dockFits && fits();
+          shell.dataset.wdxSheet = 'full';
+          checks.wardrobeList = panel.getBoundingClientRect().height >= splitPanel && stage.getBoundingClientRect().height >= 100 && visible(panel);
+          checks.wardrobeWriteVisible = dockFits && fits();
+        } finally { shell.remove(); style.remove(); }
         q('#find-pill')?.click();
         const dialog = q('#find-dialog');
         const input = q('#find-q');

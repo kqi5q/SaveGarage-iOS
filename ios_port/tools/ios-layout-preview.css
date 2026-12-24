@@ -48,18 +48,96 @@ html[data-sg-ios-preview] :is(button, a, input, select, textarea, summary, label
   html[data-sg-ios-preview] .wdx-shell[data-wdx-layout="phone"] .wdx-bar-end {
     flex-wrap: wrap; justify-content: flex-end; min-inline-size: 0; max-inline-size: 100%;
   }
-  /* More room for the selection sheet; the stage stays visible and the
-     original grip/peek/full states and 3D orbit controls still work. */
+  /* Portrait wardrobe: use the actual viewport, rather than reserving most
+     of the screen for the bottom sheet. The original stage stays interactive. */
   html[data-sg-ios-preview] .wdx-shell[data-wdx-full="true"] {
-    --wdx-sheet-h: 52dvh;
-    grid-template-rows: auto minmax(76px, 1fr) auto minmax(5rem, var(--wdx-sheet-drag, var(--wdx-sheet-h))) auto;
-    padding-inline: 4px;
-    gap: .25rem;
+    --wdx-stage-min: clamp(130px, 31dvh, 270px);
+    --wdx-sheet-h: clamp(150px, 40dvh, 320px);
+    --wdx-sheet-cap: max(0px, calc(100dvh - var(--wdx-stage-min) - 166px - env(safe-area-inset-bottom)));
+    grid-template-rows: auto minmax(var(--wdx-stage-min), 1fr) 44px minmax(0, min(var(--wdx-sheet-drag, var(--wdx-sheet-h)), var(--wdx-sheet-cap))) auto;
+    padding: 4px 4px calc(4px + env(safe-area-inset-bottom));
+    gap: 4px;
     box-sizing: border-box;
-    overflow-y: auto;
+    overflow: hidden;
   }
-  html[data-sg-ios-preview] .wdx-shell[data-wdx-full="true"][data-wdx-sheet="peek"] { --wdx-sheet-h: 8.5rem; }
-  html[data-sg-ios-preview] .wdx-shell[data-wdx-full="true"][data-wdx-sheet="full"] { --wdx-sheet-h: 65dvh; }
+  html[data-sg-ios-preview] .wdx-shell[data-wdx-full="true"][data-wdx-sheet="peek"] { --wdx-sheet-h: 0px; }
+  html[data-sg-ios-preview] .wdx-shell[data-wdx-full="true"][data-wdx-sheet="full"] {
+    --wdx-stage-min: clamp(110px, 24dvh, 200px);
+    --wdx-sheet-h: 54dvh;
+  }
+  html[data-sg-ios-preview] .wdx-shell[data-wdx-full="true"][data-wdx-sheet="peek"]:not([data-wdx-quick="true"]) :is(.wdx-panel,.wdx-wearbox) {
+    visibility: hidden; overflow: hidden;
+  }
+  /* Quick mode uses the whole list and no 3D stage. Do not leave an empty row. */
+  html[data-sg-ios-preview] .wdx-shell[data-wdx-full="true"][data-wdx-quick="true"] {
+    grid-template-rows: auto 44px minmax(0, 1fr) auto;
+  }
+  html[data-sg-ios-preview] .wdx-shell[data-wdx-full="true"][data-wdx-photo="true"]:not([data-wdx-quick="true"]) {
+    grid-template-rows: auto minmax(0, 1fr);
+    grid-template-areas: "bar" "stage";
+  }
+  html[data-sg-ios-preview] .wdx-shell[data-wdx-full="true"] .wdx-bar {
+    flex-wrap: nowrap; gap: 2px; min-height: 44px;
+  }
+  html[data-sg-ios-preview] .wdx-shell[data-wdx-full="true"] .wdx-bar-end {
+    flex-wrap: nowrap; gap: 0; margin-inline-start: auto;
+  }
+  html[data-sg-ios-preview] .wdx-shell[data-wdx-full="true"] .wdx-who-b {
+    padding-inline: 3px 5px; gap: .25rem; min-height: 44px;
+  }
+  html[data-sg-ios-preview] .wdx-shell[data-wdx-full="true"] .wdx-who-b > span:last-child {
+    font-size: 12px;
+  }
+  html[data-sg-ios-preview] .wdx-shell[data-wdx-full="true"] .wdx-sb { inline-size: 44px; block-size: 44px; }
+  html[data-sg-ios-preview] .wdx-shell[data-wdx-full="true"] .wdx-hist { display: flex; }
+  @media (max-width: 429px) {
+    html[data-sg-ios-preview] .wdx-shell[data-wdx-full="true"] .wdx-who-b > span:last-child {
+      position:absolute; inline-size:1px; block-size:1px; overflow:hidden; clip-path:inset(50%);
+    }
+  }
+  html[data-sg-ios-preview] .wdx-shell[data-wdx-full="true"] .sg-ios-sheet-controls {
+    grid-area: grip; display: flex; align-items: center; gap: 4px; min-inline-size: 0;
+    border-radius: 12px; padding: 0 4px; background: var(--sg-surface-1);
+  }
+  html[data-sg-ios-preview] .wdx-shell[data-wdx-full="true"] .sg-ios-sheet-controls .wdx-grip {
+    flex: 0 0 44px; inline-size:44px; margin:0; border:0; border-radius: 8px;
+  }
+  html[data-sg-ios-preview] .sg-ios-sheet-controls .wdx-grip > span { inline-size: 24px; }
+  html[data-sg-ios-preview] .sg-ios-sheet-controls .sg-ios-sheet-mode {
+    flex: 1 1 0; min-inline-size: 0; min-block-size:44px; border:0; border-radius: 9px;
+    background:var(--sg-surface-2); color:var(--sg-text-2); font-size:13px; font-weight:600;
+  }
+  html[data-sg-ios-preview] .sg-ios-sheet-controls .sg-ios-sheet-mode[aria-pressed="true"] {
+    background: var(--sg-surface-3); color:var(--sg-text-1); outline:1px solid var(--wdx-tube);
+  }
+  html[data-sg-ios-preview] .wdx-shell[data-wdx-photo="true"] .sg-ios-sheet-controls,
+  html[data-sg-ios-preview] .wdx-shell[data-wdx-quick="true"] .sg-ios-sheet-controls .sg-ios-sheet-mode { display:none; }
+  html[data-sg-ios-preview] .wdx-shell[data-wdx-full="true"] .wdx-foot {
+    min-inline-size:0; margin:0; padding:3px; position:static; z-index:4;
+  }
+  html[data-sg-ios-preview] .wdx-shell[data-wdx-full="true"] .wdx-tabs { gap:3px; }
+  /* Categories use one native dropdown rather than six rows of pills. The
+     underlying search, selected category and virtual grid are unchanged. */
+  html[data-sg-ios-preview] .wdx-shell[data-wdx-layout="phone"] .wdx-br-cats {
+    display:block; margin-block-end: 6px; padding:0; border:0;
+  }
+  html[data-sg-ios-preview] .wdx-shell[data-wdx-layout="phone"] .wdx-br-cats > [data-wdx-cat] { display:none; }
+  html[data-sg-ios-preview] .wdx-shell[data-wdx-layout="phone"] .sg-ios-category {
+    display:flex; align-items:center; gap:6px; width:100%; min-inline-size:0;
+  }
+  html[data-sg-ios-preview] .wdx-shell[data-wdx-layout="phone"] .sg-ios-category select {
+    width:100%; min-width:0; font-size:16px; min-height:44px;
+    color:var(--sg-text-1); background:var(--sg-input-bg); border:1px solid var(--sg-line-2);
+    border-radius:8px; padding:0 8px;
+  }
+  html[data-sg-ios-preview] .wdx-shell[data-wdx-layout="phone"] .wdx-br {
+    gap:5px;
+  }
+  html[data-sg-ios-preview] .wdx-shell[data-wdx-layout="phone"] .wdx-br-head { gap:5px; }
+  html[data-sg-ios-preview] .wdx-shell[data-wdx-layout="phone"] .wdx-br-tools { gap:4px; }
+  html[data-sg-ios-preview] .wdx-shell[data-wdx-layout="phone"] .wdx-br-srcb { min-height:44px; padding-block:4px; }
+  html[data-sg-ios-preview] .wdx-shell[data-wdx-layout="phone"] .wdx-br-subs { padding-block-start:4px; }
+
   html[data-sg-ios-preview] .wdx-shell[data-wdx-full="true"] .wdx-panel {
     min-inline-size: 0; min-block-size: 0; padding-inline: .4rem;
   }
@@ -171,3 +249,9 @@ html[data-sg-ios-preview] :is(button, a, input, select, textarea, summary, label
   }
   html[data-sg-ios-preview] #main .b3d .b3d-view { height: clamp(9rem, 46dvh, 19rem); min-height: 0; aspect-ratio: auto; }
 }
+
+/* iOS additions are hidden in non-phone/normal editor layouts. */
+html[data-sg-ios-preview] .sg-ios-sheet-controls, html[data-sg-ios-preview] .sg-ios-category { display:none; }
+/* Keep the full-screen sheet controls on phone layouts only. */
+html[data-sg-ios-preview] .wdx-shell[data-wdx-layout="phone"][data-wdx-full="true"]:not([data-wdx-photo="true"]) .sg-ios-sheet-controls { display:flex; }
+html[data-sg-ios-preview] .wdx-shell[data-wdx-layout="phone"] .sg-ios-category { display:flex; }

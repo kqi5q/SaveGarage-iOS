@@ -67,6 +67,52 @@ if script.count(local_file) != 1:
 script = script.replace(local_file, '<input type="file" id="ios-local-file" aria-label="Choose a file" data-local-open ${busy}>', 1)
 target.write_text(script.replace(needle, shim + needle, 1), encoding="utf-8")
 
+# Phone wardrobe layout controls. Keep the upstream event/state machinery and
+# change only the bundled iPhone copy, not the desktop editor.
+def patch_once(text, old, new):
+    if text.count(old) != 1:
+        raise SystemExit("iOS wardrobe integration hook changed: " + old[:90])
+    return text.replace(old, new, 1)
+
+wardrobe = target.parent / "wardrobe"
+shell_js = wardrobe / "index.js"
+source_js = shell_js.read_text(encoding="utf-8")
+source_js = patch_once(source_js,
+    '''    <button type="button" class="wdx-grip" data-wdx-grip aria-label="Resize the panel" aria-expanded="true"><span aria-hidden="true"></span></button>''',
+    '''    <div class="sg-ios-sheet-controls" role="group" aria-label="Wardrobe layout">\n      <button type="button" class="wdx-grip" data-wdx-grip aria-label="Resize the panel" aria-expanded="true"><span aria-hidden="true"></span></button>\n      <button type="button" class="sg-ios-sheet-mode" data-sg-ios-sheet="peek" aria-pressed="false">3D</button>\n      <button type="button" class="sg-ios-sheet-mode" data-sg-ios-sheet="half" aria-pressed="true">Split</button>\n      <button type="button" class="sg-ios-sheet-mode" data-sg-ios-sheet="full" aria-pressed="false">List</button>\n    </div>''')
+source_js = patch_once(source_js,
+    "  if (grip) grip.setAttribute('aria-expanded', String(sh.dataset.wdxSheet !== 'peek'));",
+    """  if (grip) grip.setAttribute('aria-expanded', String(sh.dataset.wdxSheet !== 'peek'));
+  for (const b of qa(ctx, '[data-sg-ios-sheet]')) b.setAttribute('aria-pressed', String(b.dataset.sgIosSheet === sh.dataset.wdxSheet));""")
+source_js = patch_once(source_js,
+    "    const grip = t.closest?.('[data-wdx-grip]');",
+    """    const sheetMode = t.closest?.('[data-sg-ios-sheet]');
+    if (sheetMode && sh.dataset.wdxFull === 'true') { setSheet(ctx, sheetMode.dataset.sgIosSheet); applyUi(ctx); return; }
+    const grip = t.closest?.('[data-wdx-grip]');""")
+source_js = patch_once(source_js,
+    "    setSheet(ctx, h < vh * 0.24 ? 'peek' : h < vh * 0.5 ? 'half' : 'full');",
+    "    setSheet(ctx, h < vh * 0.18 ? 'peek' : h < vh * 0.43 ? 'half' : 'full');")
+# Do not leave the grip in a hidden or stale drag state if the pointer is cancelled.
+source_js = patch_once(source_js, "    grip.dataset.wdxDragged = '1';", "    grip.dataset.wdxDragged = '1';\n    setTimeout(() => { delete grip.dataset.wdxDragged; }, 350);")
+shell_js.write_text(source_js, encoding="utf-8")
+
+browse_js = wardrobe / "browse.js"
+source_js = browse_js.read_text(encoding="utf-8")
+source_js = patch_once(source_js,
+    """    for (const c of list) out.push(chip({attr: 'data-wdx-cat', val: c.id, label: c.label, count: now[c.id] || 0, on: b.cat === c.id, ic: icon(CAT_ICON[c.id] || 'tag'), dim: !now[c.id]}));
+    return out.join('');""",
+    """    for (const c of list) out.push(chip({attr: 'data-wdx-cat', val: c.id, label: c.label, count: now[c.id] || 0, on: b.cat === c.id, ic: icon(CAT_ICON[c.id] || 'tag'), dim: !now[c.id]}));
+    const options = [{id: 'all', label: 'Everything', count: all}, ...list.map(c => ({...c, count: now[c.id] || 0}))];
+    const picker = `<label class="sg-ios-category"><select data-sg-ios-category aria-label="Categories">${options.map(c => `<option value="${esc(c.id)}"${b.cat === c.id ? ' selected' : ''}>${esc(c.label)} · ${n(c.count)}</option>`).join('')}</select></label>`;
+    return picker + out.join('');""")
+source_js = patch_once(source_js,
+    """  function onChange(e) {
+    if (e.target.matches('[data-wdx-sort]'))""",
+    """  function onChange(e) {
+    if (e.target.matches('[data-sg-ios-category]')) { setCategory(e.target.value, 'all'); return; }
+    if (e.target.matches('[data-wdx-sort]'))""")
+browse_js.write_text(source_js, encoding="utf-8")
+
 # Render the original branded header and theme even before Python imports the engine.
 # The launch document is static: no application scripts, forms, or network access.
 import re

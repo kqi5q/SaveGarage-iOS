@@ -1,7 +1,7 @@
 name: Experimental iOS IPA
 on:
   push:
-    branches: [ios-layout-preview]
+    branches: [ios-layout-preview3]
     paths:
       - 'ios_port/**'
       - 'engine/**'
@@ -37,7 +37,7 @@ jobs:
           python ios_port/tools/patch_ui.py ios_port/src/garagemobile/upstream/ui/app.js
       - name: Verify local save transport drops and selection safety
         run: node ios_port/tests/save_transport.test.cjs
-      - name: Verify orientation requests with mocked UIKit
+      - name: Verify retired rotation and wardrobe controls
         run: python -m unittest discover -s ios_port/tests -p test_preview_orientation.py -v
       - name: Validate Python syntax and original engine HTTP
         working-directory: ios_port
@@ -138,7 +138,7 @@ jobs:
           ats["NSAllowsLocalNetworking"] = True
           exceptions = ats.setdefault("NSExceptionDomains", {})
           exceptions.setdefault("127.0.0.1", {})["NSExceptionAllowsInsecureHTTPLoads"] = True
-          info["CFBundleDisplayName"] = "Garage Preview 2"
+          info["CFBundleDisplayName"] = "Garage Preview 3"
           info["NSLocalNetworkUsageDescription"] = "Connect to your own PlayStation on your local network."
           p.write_bytes(plistlib.dumps(info))
           assert plistlib.loads(p.read_bytes())["NSAppTransportSecurity"]["NSAllowsLocalNetworking"]
@@ -146,12 +146,12 @@ jobs:
           PY
           mkdir -p Payload
           ditto "$APP" "Payload/$(basename "$APP")"
-          ditto -c -k --keepParent Payload GarageMobile-experimental.ipa
-          unzip -t GarageMobile-experimental.ipa
+          ditto -c -k --keepParent Payload GarageMobile-preview3.ipa
+          unzip -t GarageMobile-preview3.ipa
       - uses: actions/upload-artifact@v4
         with:
-          name: GarageMobile-experimental-unsigned
-          path: ios_port/GarageMobile-experimental.ipa
+          name: GarageMobile-preview3-unsigned
+          path: ios_port/GarageMobile-preview3.ipa
           if-no-files-found: error
       - name: Build and launch on iOS Simulator
         id: simulator
