@@ -30,6 +30,7 @@ def run():
                 for w,h,lang in [(320,568,'en'),(393,760,'ar'),(852,355,'en')]:
                     pg=browser.new_page(viewport={'width':w,'height':h},is_mobile=True,has_touch=True,device_scale_factor=1)
                     errors=[];pg.on('pageerror',lambda f:errors.append(str(f)))
+                    pg.on('response',lambda r: print('Studio HTTP',r.status,r.url.rsplit('/',1)[-1],flush=True) if '/api/smart-outfit/' in r.url else None)
                     pg.route('**/*',lambda r:r.continue_() if r.request.url.startswith((base,'blob:','data:')) else r.abort())
                     pg.goto(base+'/?sg_token='+token,wait_until='domcontentloaded')
                     if lang=='ar':pg.locator('#lang').select_option('ar')
@@ -39,7 +40,11 @@ def run():
                     pg.locator('[data-sos-field="who"]').select_option('jason')
                     pg.locator('[data-sos-field="prompt"]').fill('طقم عسكري أسود مع درع وخوذة وماسك')
                     pg.locator('[data-sos="generate"]').click(timeout=30000)
-                    pg.locator('.sos-piece').first.wait_for(timeout=60000)
+                    try: pg.locator('.sos-piece').first.wait_for(timeout=60000)
+                    except Exception:
+                        print('Studio diagnostic', pg.locator('.sos-dialog').inner_text()[:2000], errors, flush=True)
+                        pg.screenshot(path=str(ROOT/f'smart-outfit-{w}x{h}-failure.png'))
+                        raise
                     assert pg.locator('[data-sos="variant"]').count()==5
                     d=pg.locator('.sos-dialog')
                     assert d.evaluate('(x)=>x.scrollWidth<=innerWidth+2')
