@@ -180,6 +180,8 @@
     dlg.addEventListener('change',async ev=>{
       const k=ev.target.dataset.sosField, f=ev.target.dataset.sosFile;
       if(st.busy)return;
+      // Text and range changes already update state in input. Do not replace the clicked button during blur.
+      if(['prompt','catalogQuery','q','density'].includes(k))return;
       if(k==='who'){st.who=ev.target.value;st.slot='';st.catalogResults=[];st.ack=false;st.overwrite=false;st.variants=[];st.history=[];st.locks.clear();st.share='';}
       if(k==='level')st.level=ev.target.value;
       if(k==='slot'){st.slot=ev.target.value;st.err='';st.overwrite=false;}
