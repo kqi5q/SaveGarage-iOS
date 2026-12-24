@@ -8,6 +8,7 @@ sys.path[:0]=[str(BUNDLED/p) for p in ('engine','engine/workers','vendor')]+[str
 import test_outfits as T
 
 def run():
+    os.environ.setdefault('PLAYWRIGHT_BROWSERS_PATH',str(Path.home()/'.cache/ms-playwright'))
     with tempfile.TemporaryDirectory() as tmp:
         token=secrets.token_urlsafe(32)
         os.environ.update(SAVEGARAGE_DATA=tmp,SAVEGARAGE_HOST='127.0.0.1',SAVEGARAGE_PORT='0',SAVEGARAGE_TOKEN=token,SAVEGARAGE_NO_BROWSER='1',SAVEGARAGE_DESKTOP='1',SAVEGARAGE_SHELL='ios/1.0',HOME=tmp)
@@ -44,6 +45,10 @@ def run():
                     assert d.evaluate('(x)=>x.scrollWidth<=innerWidth+2')
                     assert pg.locator('.sos-scroll').evaluate('(x)=>x.scrollWidth<=x.clientWidth+2')
                     rr=pg.locator('.sos-footer').bounding_box();assert rr['y']+rr['height']<=h+2
+                    pg.locator('[data-sos-catalog] summary').click()
+                    pg.locator('[data-sos-field="catalogQuery"]').fill('helmet')
+                    pg.locator('[data-sos="catalogSearch"]').click()
+                    pg.locator('[data-sos="catalogAdd"]').first.wait_for(timeout=30000)
                     pg.locator('[data-sos="favorite"]').click()
                     assert pg.locator('[data-sos="loadFav"]').count()==1
                     pg.locator('[data-sos="compare"]').click()

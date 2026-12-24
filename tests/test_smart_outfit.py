@@ -79,6 +79,16 @@ class SmartOutfit(unittest.TestCase):
         a=S.generate(self.b,'jason','black casual','Extreme',density=0)
         b=S.generate(self.b,'jason','black casual','Extreme',density=100)
         self.assertGreater(len(b['variants'][0]['pieces']),len(a['variants'][0]['pieces']))
+    def test_search_real_catalogue(self):
+        r=S.generate(self.b,'jason','black military')
+        for query in ('درع أسود','helmet','63eebfa8',''):
+            rows=S.search(self.b,'jason',query,False,'Extreme',r['slot'])['pieces']
+            self.assertTrue(rows)
+            self.assertLessEqual(len(rows),40)
+            if query=='63eebfa8': self.assertEqual([p['id'] for p in rows],[query])
+        self.assertTrue(S.search(self.b,'jason','',True,'Extreme',r['slot'])['pieces'])
+        with self.assertRaises(F.FeatureError): S.search(self.b,'jason','',False,'Extreme','deadbeef')
+
     def test_studio_assets_and_entry(self):
         root=Path(__file__).resolve().parents[1]
         js=(root/'ui/smart-outfit.js').read_text()

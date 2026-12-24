@@ -219,7 +219,10 @@ def generate(b, who, prompt, level='Extreme', density=100, slot=None, locked=(),
         # Unknown or different color is an explicit fallback rather than a false match.
         score= (65 if target and target==color else -20 if target and color else 0)
         family=GF.VARIANTS.get(X._hex(g))
-        if target and target==color and family and family[3] and family[4] in ('swatch','preset','thumb'): score+=12
+        if target and target==color and family and family[3] and family[4] in ('swatch','preset','thumb'):
+            score+=12
+            label_color=_named_color(family[1])
+            if label_color and label_color!=target: score-=24
         if styles!='casual' and hits(t,STYLE.get(styles,())): score+=38
         if styles=='tactical':
             if role=='mask' and hits(t,('ski mask','balaclava','respirator')): score+=45
@@ -330,3 +333,39 @@ def inspect(b, who, slot, target, allow_untested=False, xbox=False):
         pr=ev.garment(g,st,target.get('allowUnwritten',False),g in X._whole(ev,int(slot,16),ks),allow_untested,xbox)
         pieces.append(_entry(ev,g,st,pr,_role(t,items.ITEMS.get(g,{})) or 'extra',name,t,parts))
     return {'target':target,'pieces':pieces,'omissions':[],'warnings':probs,'allowUntested':allow_untested,'verifiedRoundTrip':True}
+
+def search(b, who, query='', rare_only=False, level='Extreme', slot=None, xbox=False):
+    """Search actual compatible catalogue/mission pieces; no speculative hashes."""
+    if who not in X.WHO or level not in LEVELS or not isinstance(query,str) or len(query)>120 or not isinstance(rare_only,bool):
+        raise F.FeatureError('bad_request')
+    ev=_evidence(b,who)
+    if slot not in _available_slots(ev): raise F.FeatureError('not_offered')
+    q=norm(query); intent=describe(query)
+    known={g for g,e in items.ITEMS.items() if e.get('l')==4 and items.WHO_CODE[who] in e.get('c','')}
+    if level!='Normal': known |= set(ev.states)|set(ev.story_states)
+    preferred={}
+    if level in ('Modded','Extreme'):
+        for lk in moddedlooks.LOOKS:
+            if lk['who']==who:
+                for h,st in lk['kits']:
+                    g=int(h,16);known.add(g);preferred.setdefault(g,[]).append(int(st,16))
+        known |= {int(h,16) for h,e in items.TRY_ON.items() if e.get('who')==who}
+    matches=[]
+    for g in sorted(known):
+        label,t,parts=_text(g); role=_role(t,items.ITEMS.get(g,{}))
+        if not role: continue
+        e=items.ITEMS.get(g,{})
+        rare=ev.catalog(g) is None or bool(set(e.get('tg',[])) & {'story','edited','gamedata','itemdb'})
+        if rare_only and not rare: continue
+        color,_=_color(g,label,parts)
+        direct=q and (q in t or q.removeprefix('0x')==X._hex(g))
+        semantic=bool(intent['roles'] or intent['color'] or intent['style']!='casual') and (not intent['roles'] or role in intent['roles']) and (not intent['color'] or color==intent['color']) and (intent['style']=='casual' or hits(t,STYLE[intent['style']]))
+        if q and not direct and not semantic: continue
+        matches.append((int(bool(direct))*20+int(rare)*5+int(bool(color)),g,role,label,t,parts))
+    out=[]
+    for _,g,role,label,t,parts in sorted(matches,key=lambda x:(-x[0],x[1]))[:120]:
+        st,pr=_state(ev,g,preferred.get(g,[]),level,xbox)
+        if st is None: continue
+        out.append(_entry(ev,g,st,pr,role,label,t,parts))
+        if len(out)==40: break
+    return {'pieces':out,'totalCandidates':len(matches)}

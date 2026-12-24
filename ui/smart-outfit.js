@@ -35,7 +35,7 @@
     const ar=host.lang()==='ar', t=(en,a)=>ar?a:en, roles={helmet:['Helmet','خوذة'],mask:['Mask','ماسك'],glasses:['Glasses','نظارات'],armour:['Armour','درع'],arms:['Arm pads','واقي ذراع'],legs:['Leg pads','واقي ساق'],gloves:['Gloves','قفازات'],belt:['Belt','حزام'],bag:['Bag','حقيبة'],boots:['Shoes','حذاء'],pants:['Bottoms','بنطلون'],top:['Top','قميص'],head:['Headwear','غطاء رأس'],neck:['Neck accessory','إكسسوار رقبة'],watch:['Watch','ساعة'],bracelet:['Bracelet','سوار'],ring:['Ring','خاتم'],ears:['Earrings','حلق'],socks:['Socks','جوارب']};
     const role=x=>roles[x] ? t(...roles[x]) : x;
     const last=read(LAST,{});
-    const st={who:host.who(),level:'Extreme',density:100,prompt:typeof last.prompt==='string'?last.prompt:'',slot:'',variants:[],selected:0,locks:new Set(),busy:false,err:'',history:[],seed:0,photo:'',imageColor:'',expand:false,compare:false,ack:false,overwrite:false,q:'',showFav:false,share:'',favorites:read(KEY,[]),backups:read(BACKUPS,[]),showBackups:false};
+    const st={who:host.who(),level:'Extreme',density:100,prompt:typeof last.prompt==='string'?last.prompt:'',slot:'',variants:[],selected:0,locks:new Set(),busy:false,err:'',history:[],seed:0,photo:'',imageColor:'',expand:false,compare:false,ack:false,overwrite:false,q:'',showFav:false,share:'',favorites:read(KEY,[]),backups:read(BACKUPS,[]),showBackups:false,catalogQuery:'',catalogRare:true,catalogResults:[],catalogOpen:false};
     if(!Array.isArray(st.favorites)) st.favorites=[];
     if(!Array.isArray(st.backups)) st.backups=[];
     const dlg=document.createElement('dialog'); dlg.className='sos-dialog'; dlg.dir=ar?'rtl':'ltr'; dlg.setAttribute('aria-label','Smart Outfit Studio');
@@ -82,6 +82,11 @@
           ${x.armourMayRevert?`<span class="sos-risk">${t('Armour may use the active vest colour in game','قد يستخدم الدرع لون السترة النشطة داخل اللعبة')}</span>`:''}${x.maskMayDisappear?`<span class="sos-risk">${t('Mask may disappear in game','قد يختفي الماسك داخل اللعبة')}</span>`:''}${x.warnings?.length?`<span class="sos-risk">${t('Experimental','تجريبي')} · ${e(x.warnings.join(', '))}</span>`:''}<small>${e(x.colorConfidence)}</small></div><div class="sos-piece-actions">${btn('lock',st.locks.has(x.id)?'🔒':'🔓',`data-id="${x.id}" aria-label="${t('Lock piece','تثبيت القطعة')}" aria-pressed="${st.locks.has(x.id)}"`)}${btn('replace',t('Swap','بدّل'),`data-id="${x.id}" ${st.busy?'disabled':''}`)}${btn('remove','−',`data-id="${x.id}" ${st.busy?'disabled':''} aria-label="Remove piece"`)}</div></article>`).join('')}</div>
          <details open class="sos-warnings"><summary>${t('Compatibility and alternatives','التوافق والبدائل')} · ${v.omissions?.length||0}</summary><p>${t('A checked write is not proof the look renders inside GTA VI. Colour names are catalogue metadata, not measured console pixels.','نجاح الحفظ لا يعني أن الطقم يظهر كاملًا داخل اللعبة. الألوان أسماء من الكتالوج وليست تأكيدًا من PS5.')}</p>${(v.omissions||[]).map(o=>`<p><b>${e(role(o.role))}:</b> ${e(o.reason)} ${o.alternatives?.length?`<code>${e(o.alternatives.join(', '))}</code>`:''}</p>`).join('')}</details>`:!st.busy?`<div class="sos-empty"><strong>✦</strong><p>${t('Generate a look or import a saved outfit.','ولّد طقم أو استورد طقم محفوظ.')}</p></div>`:''}
         ${st.share?`<label>${t('Outfit JSON (copy or download)','كود الطقم (انسخ أو حمّل)')}<textarea readonly rows="5" data-sos-share>${e(st.share)}</textarea></label><div class="sos-actions">${btn('copy',t('Copy','نسخ'))}${btn('download',t('Download JSON','تحميل JSON'))}</div>`:''}
+        <details ${st.catalogOpen?'open':''} data-sos-catalog class="sos-catalog"><summary>${t('Find rare and hidden clothing in real catalogue','البحث عن القطع النادرة والمخفية')}</summary>
+          <label>${t('Name / role / colour / hash','الاسم / النوع / اللون / الكود')}<input type="search" data-sos-field="catalogQuery" value="${e(st.catalogQuery)}" maxlength="120"></label>
+          <label class="sos-check"><input type="checkbox" data-sos-field="catalogRare" ${st.catalogRare?'checked':''}> ${t('Rare / game outfit pieces','القطع النادرة وأطقم المهمات')}</label>
+          ${btn('catalogSearch',t('Search catalogue','بحث في الكتالوج'),st.busy?'disabled':'')}
+          <div class="sos-pieces">${st.catalogResults.map(x=>`<article class="sos-piece"><div class="sos-thumb">${host.pic(st.who,x.id)}</div><div><b>${e(x.name)}</b><small>${e(role(x.role))} · ${e(x.id)} · ${e(x.color||'unknown')}</small><small>${e(x.warnings?.join(', ')||'')}</small></div>${btn('catalogAdd',t('Add','إضافة'),`data-id="${x.id}" ${st.busy?'disabled':''}`)}</article>`).join('')}</div></details>
         </section></div></div>
        <footer class="sos-footer"><div><b>${p.length} ${t('pieces selected','قطعة مختارة')}</b><small>${t('Original save is retained by Save Garage.','الأصل يبقى محفوظًا في Save Garage.')}</small></div><div>${btn('manual',t('Manual edit','تعديل يدوي'),v&&!st.busy?'':'disabled')}${btn('apply',t('Apply outfit','تطبيق الطقم'),v&&!st.busy&&st.slot?'class="sos-primary"':'class="sos-primary" disabled')}</div></footer>`;
       for(const el of dlg.querySelectorAll('select,input,textarea')) if(st.busy && !el.readOnly) el.disabled=true;
@@ -131,6 +136,21 @@
       if(a==='close'){dlg.close();return;}
       if(st.busy)return;
       if(a==='generate')return generate();
+      if(a==='catalogSearch'){
+        st.busy=true;st.err='';st.catalogOpen=true;draw();
+        try{const r=await request('/api/smart-outfit/search',{query:st.catalogQuery,rareOnly:st.catalogRare,level:st.level});st.catalogResults=r.pieces||[];}
+        catch(err){st.err=String(err.message||err);}finally{st.busy=false;draw();}return;
+      }
+      if(a==='catalogAdd'){
+        const piece=st.catalogResults.find(x=>x.id===id);
+        if(!piece)return;
+        const target=v?{...v.target,kits:[...v.target.kits,[piece.id,piece.state]]}:{kits:[[piece.id,piece.state]],label:'cbe62f7c',flag:0};
+        if(target.kits.filter(k=>k[0]===piece.id).length>1)return fatal(t('This piece is already selected.','القطعة موجودة بالفعل.'));
+        if(piece.warnings?.includes('unwritten_garment'))target.allowUnwritten=true;
+        st.busy=true;st.err='';draw();
+        try{const next=await request('/api/smart-outfit/inspect',{target,allowUntested:st.level==='Extreme'||!!v?.allowUntested});snapshot();st.variants=[next];st.selected=0;st.ack=false;}
+        catch(err){st.err=String(err.message||err)+' · '+t('No piece removed; replace manually or select a different layer.','لم نحذف أي قطعة؛ بدّل القطعة يدويًا أو اختر طبقة أخرى.');}finally{st.busy=false;draw();}return;
+      }
       if(a==='apply'||a==='manual')return apply(a==='manual');
       if(a==='preset'){st.prompt=b.dataset.value;draw();return;}
       if(a==='variant'){st.selected=i;st.locks.clear();st.share='';st.ack=false;draw();return;}
@@ -156,20 +176,22 @@
       if(a==='download'){const u=URL.createObjectURL(new Blob([st.share],{type:'application/json'}));const link=document.createElement('a');link.href=u;link.download='smart-outfit.json';link.click();setTimeout(()=>URL.revokeObjectURL(u),1000);return;}
       draw();
     });
-    dlg.addEventListener('input',ev=>{const k=ev.target.dataset.sosField;if(k==='prompt')st.prompt=ev.target.value;if(k==='density'){st.density=Number(ev.target.value);ev.target.parentElement.querySelector('output').textContent=st.density+'%';}if(k==='q'){st.q=ev.target.value;const pos=ev.target.selectionStart;draw();const inp=dlg.querySelector('[data-sos-field=q]');inp?.focus();try{inp?.setSelectionRange(pos,pos);}catch{}}});
+    dlg.addEventListener('input',ev=>{const k=ev.target.dataset.sosField;if(k==='prompt')st.prompt=ev.target.value;if(k==='catalogQuery')st.catalogQuery=ev.target.value;if(k==='density'){st.density=Number(ev.target.value);ev.target.parentElement.querySelector('output').textContent=st.density+'%';}if(k==='q'){st.q=ev.target.value;const pos=ev.target.selectionStart;draw();const inp=dlg.querySelector('[data-sos-field=q]');inp?.focus();try{inp?.setSelectionRange(pos,pos);}catch{}}});
     dlg.addEventListener('change',async ev=>{
       const k=ev.target.dataset.sosField, f=ev.target.dataset.sosFile;
       if(st.busy)return;
-      if(k==='who'){st.who=ev.target.value;st.slot='';st.ack=false;st.overwrite=false;st.variants=[];st.history=[];st.locks.clear();st.share='';}
+      if(k==='who'){st.who=ev.target.value;st.slot='';st.catalogResults=[];st.ack=false;st.overwrite=false;st.variants=[];st.history=[];st.locks.clear();st.share='';}
       if(k==='level')st.level=ev.target.value;
       if(k==='slot'){st.slot=ev.target.value;st.err='';st.overwrite=false;}
       if(k==='overwrite')st.overwrite=ev.target.checked;
       if(k==='ack')st.ack=ev.target.checked;
+      if(k==='catalogRare')st.catalogRare=ev.target.checked;
       if(k==='imageColor')st.imageColor=ev.target.value;
       if(f==='outfit'){try{const file=ev.target.files[0];if(!file||file.size>100000)throw Error('File too large');return load(JSON.parse(await file.text()));}catch(err){return fatal(err.message||err);}}
       if(f==='image'){try{const got=await palette(ev.target.files[0]);if(st.photo)URL.revokeObjectURL(st.photo);st.photo=got.url;st.imageColor=got.color;}catch(err){st.err=String(err.message||err);}}
       draw();
     });
+    dlg.addEventListener('toggle',ev=>{if(ev.target.matches?.('[data-sos-catalog]'))st.catalogOpen=ev.target.open;},true);
     dlg.addEventListener('close',()=>{if(st.photo)URL.revokeObjectURL(st.photo);active=null;dlg.remove();from?.isConnected&&from.focus({preventScroll:true});});
     active=dlg;document.body.append(dlg);dlg.showModal();draw();
     st.busy=true;draw();
