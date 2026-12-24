@@ -273,6 +273,10 @@ jobs:
           PYTHONPATH=../tests python tests/make_simulator_fixtures.py "$APP/app/garagemobile"
           # Re-sign the simulator bundle after adding the test resources.
           codesign --force --deep --sign - "$APP"
+          # The preceding smoke run deliberately leaves an edited fixture.
+          # Reset only this disposable simulator app before the independent
+          # import/edit/export test. Its later restart must preserve data.
+          xcrun simctl uninstall "$UDID" "$BUNDLE"
           xcrun simctl install "$UDID" "$APP"
           CONTAINER=$(xcrun simctl get_app_container "$UDID" "$BUNDLE" data)
           # Search only the isolated simulator, not the build host or a user

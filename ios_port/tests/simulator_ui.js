@@ -84,8 +84,15 @@ window.__sgSmokeChecks = JSON.stringify((() => {
         const picker = q('#main details[data-keep="localPick"]');
         const fileInput = picker?.querySelector('input[data-local-open]:not(:disabled)');
         checks.localPickerOpens = picker?.open === true && visible(fileInput?.closest('label'));
-        checks.localFileTouchTarget = !!fileInput && fileInput.getBoundingClientRect().width >= 44 &&
-            fileInput.getBoundingClientRect().height >= 44;
+        // The visible label is the touch target. WKWebView's overlay input
+        // excludes the label's borders, so measure the label plus the
+        // coverage of the input (not a second independent 44-point box).
+        const labelRect = fileInput?.closest('label')?.getBoundingClientRect();
+        const inputRect = fileInput?.getBoundingClientRect();
+        checks.localFileTouchTarget = !!labelRect && !!inputRect &&
+            labelRect.width >= 44 && labelRect.height >= 44 &&
+            inputRect.width >= labelRect.width - 4 && inputRect.height >= labelRect.height - 4;
+        console.info('SAVEGARAGE_TOUCH_GEOMETRY', JSON.stringify({label: labelRect, input: inputRect}));
         if (checks.localPickerOpens) {
             const bytes = Uint8Array.from(atob(__SG_FIXTURE__), char => char.charCodeAt(0));
             const transfer = new DataTransfer();

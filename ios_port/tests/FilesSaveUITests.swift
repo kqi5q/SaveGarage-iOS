@@ -7,7 +7,7 @@ final class FilesSaveUITests: XCTestCase {
         let app = XCUIApplication(bundleIdentifier: "io.github.kqi5q.preview4.garagemobile")
         app.launch()
 
-        let save = app.navigationBars.buttons["Save"].firstMatch
+        let save = app.buttons.matching(NSPredicate(format: "label ==[c] %@", "Save")).firstMatch
         let enabled = XCTNSPredicateExpectation(
             predicate: NSPredicate(format: "exists == true AND enabled == true"),
             object: save
@@ -38,6 +38,28 @@ final class FilesSaveUITests: XCTestCase {
         app.launchEnvironment["SAVEGARAGE_SIM_MANUAL_IMPORT"] = "1"
         app.launch()
         let web = app.webViews.firstMatch
+        // Preview 4 must restore the edited baseline before the explicit
+        // Files re-import. This is the visible overview, not a stale DOM.
+        let resumed = web.descendants(matching: .any).matching(NSPredicate(
+            format: "label CONTAINS %@ AND label CONTAINS %@", "Cash", "$750"
+        )).firstMatch
+        XCTAssertTrue(resumed.waitForExistence(timeout: 230), "Edited save was not restored on restart")
+        let close = web.buttons["Close the file"].firstMatch
+        let fold = web.descendants(matching: .any).matching(NSPredicate(
+            format: "label CONTAINS[c] %@ OR label CONTAINS[c] %@", "A save file on this computer", "Send, export or close"
+        ))
+        if !close.isHittable {
+            for _ in 0..<12 where !close.isHittable {
+                if let summary = fold.allElementsBoundByIndex.first(where: { $0.isHittable }) {
+                    summary.tap()
+                    break
+                }
+                web.swipeUp()
+            }
+        }
+        for _ in 0..<6 where !close.isHittable { web.swipeUp() }
+        XCTAssertTrue(close.isHittable, "Close the restored save before testing Files re-import")
+        close.tap()
         // The desktop update introduced the top "Got a save file" button and
         // a persisted details fold. Do not tap a collapsed/expanded summary
         // blindly: the real input may already be visible on relaunch.
