@@ -21,7 +21,7 @@ class LocalResumeTests(unittest.TestCase):
         app.DATA = Path(self.tmp.name)
         self.raw = money_jsav()
         app.open_decrypted('SARC0005', self.raw)
-        self.first = Path(app.STATE['session'])
+        self.first = Path(app.STATE['session']).resolve()
         self.selection = app.STATE['selectionId']
         self.resume = LocalResume(app)
         self.assertTrue(self.resume.capture())
@@ -40,7 +40,7 @@ class LocalResumeTests(unittest.TestCase):
     def test_import_without_edits_survives_restart_without_duplicate(self):
         self.reset()
         self.assertTrue(LocalResume(app).restore())
-        self.assertEqual(Path(app.STATE['session']), self.first)
+        self.assertEqual(Path(app.STATE['session']).resolve(), self.first)
         self.assertNotEqual(app.STATE['selectionId'], self.selection)
         self.assertEqual(len(list((app.DATA / 'decrypted-edits').iterdir())), 1)
         self.assertEqual(app.local_result(app.STATE['slots'][0]).read_bytes(), self.raw)
@@ -56,14 +56,14 @@ class LocalResumeTests(unittest.TestCase):
         edited.write_bytes(data)
         self.reset()
         self.assertTrue(LocalResume(app).restore())
-        newest = Path(app.STATE['session'])
+        newest = Path(app.STATE['session']).resolve()
         self.assertNotEqual(newest, self.first)
         self.assertEqual(app.local_result(app.STATE['slots'][0]).read_bytes(), data)
         self.assertEqual((self.first/'dec'/'sdimg_SAVEDATASARC0005'/'SARC0005').read_bytes(),self.raw)
         self.assertEqual(edited.read_bytes(),data)
         self.reset()
         self.assertTrue(LocalResume(app).restore())
-        self.assertEqual(Path(app.STATE['session']),newest)
+        self.assertEqual(Path(app.STATE['session']).resolve(),newest)
         self.assertEqual(len(list((app.DATA/'decrypted-edits').iterdir())),2)
 
     def test_explicit_close_does_not_reopen(self):
