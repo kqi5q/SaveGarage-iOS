@@ -4,7 +4,7 @@ final class FilesSaveUITests: XCTestCase {
     @MainActor
     func testSystemSaveButtonWritesFixture() throws {
         continueAfterFailure = false
-        let app = XCUIApplication(bundleIdentifier: "io.github.kqi5q.preview4.garagemobile")
+        let app = XCUIApplication(bundleIdentifier: "io.github.kqi5q.preview5.garagemobile")
         app.launch()
 
         let save = app.buttons.matching(NSPredicate(format: "label ==[c] %@", "Save")).firstMatch
@@ -38,7 +38,7 @@ final class FilesSaveUITests: XCTestCase {
         app.launchEnvironment["SAVEGARAGE_SIM_MANUAL_IMPORT"] = "1"
         app.launch()
         let web = app.webViews.firstMatch
-        // Preview 4 must restore the edited baseline before the explicit
+        // Preview 5 must restore the edited baseline before the explicit
         // Files re-import. This is the visible overview, not a stale DOM.
         let resumed = web.descendants(matching: .any).matching(NSPredicate(
             format: "label CONTAINS %@ AND label CONTAINS %@", "Cash", "$750"

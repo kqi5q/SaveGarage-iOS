@@ -62,6 +62,19 @@ window.__sgSmokeChecks = JSON.stringify((() => {
           checks.wardrobeList = panel.getBoundingClientRect().height >= splitPanel && stage.getBoundingClientRect().height >= 100 && visible(panel);
           checks.wardrobeWriteVisible = dockFits && fits();
         } finally { shell.remove(); style.remove(); }
+        // Real Studio shell and its actual CSS in WKWebView; the separate browser
+        // test exercises the live engine and actual save edits.
+        window.SGSmartOutfit.open({
+          lang:()=> 'en', context:()=> 'simulator-layout', who:()=> 'jason',
+          load:async()=>{}, character:()=>null, slots:()=>[{slot:'563e915a',number:1,empty:true,name:''}],
+          before:()=>[], pic:()=>'', api:async()=>{}, stage:async()=>{}
+        });
+        const sos=q('.sos-dialog[open]'), dock=sos?.querySelector('.sos-footer');
+        checks.smartOutfitFullscreen=!!sos && sos.getBoundingClientRect().width<=window.innerWidth+1 &&
+          sos.getBoundingClientRect().height>=window.innerHeight-2 && sos.scrollWidth<=window.innerWidth+2;
+        checks.smartOutfitFooter=!!dock && dock.getBoundingClientRect().bottom<=window.innerHeight+1 &&
+          dock.querySelector('[data-sos="apply"]').getBoundingClientRect().height>=44;
+        sos?.close();
         q('#find-pill')?.click();
         const dialog = q('#find-dialog');
         const input = q('#find-q');

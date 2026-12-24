@@ -1,0 +1,156 @@
+diff --git a/engine/app.py b/engine/app.py
+index e6c47ba..b0e5c07 100644
+--- a/engine/app.py
++++ b/engine/app.py
+@@ -6405,6 +6405,47 @@ def _charlooks_custom_list(store):
+     return out
+ 
+ 
++def smart_outfit_local_backup(sess, slot, original):
++    """Keep the previous full decrypted save in the existing local library before an outfit edit.
++    It can be opened as a separate file, never replaces the original or the current edit.
++    """
++    previous = sess / 'edited' / slot['inner']
++    data = previous.read_bytes() if previous.is_file() else original
++    validate_recovery(data)
++    digest = hashlib.sha256(data).hexdigest()
++    marker = sess / 'smart-outfit-last-backup.json'
++    try:
++        old = json.loads(marker.read_text('utf-8'))
++        if old.get('sha256') == digest and re.fullmatch(r'[0-9a-f]{24}', old.get('id','')):
++            kept = DATA / 'decrypted-edits' / old['id'] / 'edited' / slot['inner']
++            if kept.is_file() and hashlib.sha256(kept.read_bytes()).hexdigest() == digest:
++                return old['id']
++    except (OSError, ValueError, TypeError, AttributeError):
++        pass
++    root = DATA / 'decrypted-edits'
++    root.mkdir(parents=True, exist_ok=True)
++    ident = secrets.token_hex(12)
++    dest = root / ident
++    tmp = root / ('.smart-backup-' + ident)
++    try:
++        (tmp / 'edited').mkdir(parents=True)
++        write_whole(tmp / 'edited' / slot['inner'], data, sync=True)
++        if hashlib.sha256((tmp / 'edited' / slot['inner']).read_bytes()).hexdigest() != digest:
++            raise Fail('invalid_recovery_file')
++        os.replace(tmp, dest)
++        write_whole(marker, json.dumps({'sha256': digest, 'id': ident}))
++    except BaseException:
++        shutil.rmtree(tmp, ignore_errors=True)
++        raise
++    try:
++        note_store().put(file_note_key(dest, slot['inner']), 'Outfit backup ' + slot['inner'],
++                         'Full decrypted save copied before an outfit change. Open separately to recover or export.')
++    except (OSError, ValueError):
++        pass
++    log('Outfit backup: previous decrypted save kept in the local library.')
++    return ident
++
++
+ def patch_prepare(slot_file, edits):
+     """A save's edits applied in its mod/ copy, ready to encrypt: {'slot', 'mod', 'edits', 'plog'}; None when the session
+     keeps edits on this computer (an encrypted-file session: saved already, stage local_saved)."""
+@@ -6450,6 +6491,8 @@ def patch_prepare(slot_file, edits):
+         log('The Autosave is written %d bytes long: it ends where its data does, without the zero bytes kept from its '
+             'original length.' % len(data))
+     if STATE.get('localEdit'):
++        if edits.get('outfitEditor'):
++            smart_outfit_local_backup(sess, slot, orig)
+         folder = sess / 'edited'
+         folder.mkdir(exist_ok=True)
+         tmp = folder / 'pending.tmp'
+@@ -9165,7 +9208,7 @@ class _Parts:
+ # pick).
+ SCAN_QUIET_POSTS = frozenset(('/api/preview', '/api/discover', '/api/network', '/api/drafts', '/api/slot-note',
+                               '/api/garage/buildpreset-preview', '/api/worker/test', '/api/update/check',
+-                              '/api/outfit-editor/check', '/api/local-open-folder'))
++                              '/api/outfit-editor/check', '/api/smart-outfit/generate', '/api/smart-outfit/inspect', '/api/local-open-folder'))
+ 
+ 
+ def public_state(polling=False):
+@@ -11567,6 +11610,24 @@ class H(BaseHTTPRequestHandler):
+                           'model': charlooksadd.resolve_model(x['preset'].get('model'))} for x in built]
+                 return self._send(200, {'ok': True, 'added': added, 'look': added[0]['look'], 'dropped': added[0]['dropped'],
+                                         'model': added[0]['model'], 'looks': _charlooks_custom_list(store)})
++            if path in ('/api/smart-outfit/generate', '/api/smart-outfit/inspect'):
++                import smartoutfit
++                import featurelib as _fl
++                slot = slot_by_file(body.get('file') or '') if STATE['session'] else None
++                if not slot:
++                    raise Fail('bad_slot')
++                try:
++                    if path.endswith('/inspect'):
++                        result = smartoutfit.inspect(slot_bytes(slot), body.get('who'), body.get('slot'),
++                            body.get('target'), body.get('allowUntested', False), xbox=not is_ps5_session())
++                        return self._send(200, result)
++                    result = smartoutfit.generate(slot_bytes(slot), body.get('who'), body.get('prompt', ''),
++                        body.get('level', 'Extreme'), body.get('density', 100), body.get('slot'),
++                        body.get('locked', []), body.get('imageColor', ''), body.get('seed', 0),
++                        xbox=not is_ps5_session(), replace_id=body.get('replaceId'))
++                    return self._send(200, result)
++                except _fl.FeatureError as e:
++                    return self._send(200, {'refused': str(e), 'detail': getattr(e, 'detail', None)})
+             if path in ('/api/outfit-editor/check', '/api/outfit-editor/import'):   # nothing written
+                 import outfiteditor
+                 import featurelib as _fl
+diff --git a/ui/app.js b/ui/app.js
+index 22bc47b..348fc30 100644
+--- a/ui/app.js
++++ b/ui/app.js
+@@ -9115,7 +9115,8 @@
+       : sub === 'tools' ? wdToolsStage(s, who)
+       : sub === 'barber' ? `${clPromo(s, who, 'barber')}<div class="wd-barber">${wdBarberStage(s, who)}</div><div class="wd-eyes">${wdEyesStage(s, who)}</div><div class="cl-stage">${wdCharLooksStage(s, who)}</div>`
+       : wdClothingStage(s, gunsHere);
+-    return head + wdExpPanel() + `<h3 class="wd3-step-h wd3-what-h">What do you want to do?</h3>` + wdSubTabs(s, gunsHere, sub)
++    const smartEntry = `<button type="button" class="sos-entry" data-act="smart-outfit-open"><span><b>Smart Outfit Studio</b><small>${esc(document.documentElement.lang === 'ar' ? 'ولّد أطقمًا من الوصف · معاينة وتوافق' : 'Generate outfits from a description · preview and compatibility')}</small></span>${ic('sparkles')}</button>`;
++    return head + smartEntry + wdExpPanel() + `<h3 class="wd3-step-h wd3-what-h">What do you want to do?</h3>` + wdSubTabs(s, gunsHere, sub)
+       + (sub === 'editor' ? '' : wd3Who(s, who))
+       + `<div class="wd3-sum-warn" id="wd3-sum-warn" aria-live="polite">${wdSummary(s, true)}</div>`
+       + `<div class="wd-stage" id="wd-stage" role="tabpanel" aria-labelledby="wd-tab-${sub}">${stage}</div>`
+@@ -33124,6 +33125,46 @@
+     if (a.startsWith('bs-')) { onBody3d(a, b); return; }    // Body sliders' approximate 3D preview (GitHub #465)
+     if (a.startsWith('cl-')) { onCharLooks(a, b); return; }
+     if (a.startsWith('nd-')) { onNpcDress(a, b); return; }   // 1.60.0 (npcdress): Wear it now over an NPC look   // Character looks (charlooks.py)
++    if (a === 'smart-outfit-open') {
++      const s = slotOf(S.slot);
++      if (!s || !window.SGSmartOutfit) return;
++      const file = s.file, selection = S.state?.selectionId, context = () => JSON.stringify([S.state?.selectionId, slotOf(S.slot)?.file]);
++      const start = context();
++      const cFor = who => oeChar(file, who);
++      const currentSlots = who => {
++        const c = cFor(who);
++        if (!c || c.problem) return [];
++        return c.slots.filter(x => x.listed !== false && !x.unknown && x.slot !== c.current?.slot
++          && !oeStaged(file, who, x.slot)).map(x => ({slot:x.slot, number:c.slots.indexOf(x)+1,
++          empty:oeFree(file,who,c,x), name:oeSlotLabel(c,x,file,who).name || ''}));
++      };
++      window.SGSmartOutfit.open({
++        lang: () => document.documentElement.lang || 'en', context, who: () => S.wd.who,
++        load: async () => { await oeLoad(file); Promise.resolve(m3dLoad()).catch(()=>{}); },
++        character: cFor, slots: currentSlots,
++        before: (who,slot) => {const c=cFor(who); return c?.slots?.find(x=>x.slot===slot)?.kits || [];},
++        pic: (who,id) => /^[0-9a-f]{8}$/i.test(id) ? w3ePic(who,id,'sos-image') : '',
++        api: (path,body) => api(path,{...body,file}),
++        stage: async (who,slot,target,allowUntested,manual) => {
++          if(context()!==start||S.state?.selectionId!==selection||running()||!currentSlots(who).some(x=>x.slot===slot))
++            throw new Error('Save selection changed, slot unavailable, or another job is running.');
++          // Use the original outfit draft and original save transaction. Do not relax slot-clash checks.
++          // The original SARC is retained and the existing editor provides undo; store the previous target in the Studio too.
++          const old=oeNow(file,who,cFor(who),slot);
++          try {
++            const k='sg-smart-outfit-backups-v1', v=JSON.parse(localStorage.getItem(k)||'[]');
++            if(old?.kits?.length) {v.unshift({format:'save-garage-smart-outfit',version:1,character:who,title:'Before '+slot+' '+new Date().toISOString(),target:old,allowUntested:!!draftOf(file).outfitEditor?.[who]?.allowUntested});localStorage.setItem(k,JSON.stringify(v.slice(0,80)));}
++          } catch { /* Native original save backup is retained even if localStorage is unavailable. */ }
++          oeSet(file,who,slot,target);
++          if(allowUntested)oeDraft(file,who).allowUntested=true;
++          S.wd.who=who;
++          wdRender(true);
++          if(manual) await oeOpen(file,who,slot);
++          else saveSlot(file);
++        }
++      }, b);
++      return;
++    }
+     if (a.startsWith('wd-')) {                  // Wardrobe and gear
+       const s = slotOf(S.slot), W = S.wd, d = draftOf(S.slot);
+       if (!s || !WDX) return;

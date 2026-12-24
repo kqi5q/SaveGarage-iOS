@@ -1,0 +1,25 @@
+# Garage Mobile — Preview 5 / Smart Outfit Studio
+
+Based on `ios-layout-preview4` at `b2562cadf4e3f578aa9e9828b36ba2469cb80b49`. Preview 4 is the rollback baseline, not overwritten. The experimental branch has its own app bundle ID and version 1.67.1 (build 5).
+
+## Studio
+Open a supported local story-mode save, Wardrobe and gear → Smart Outfit Studio. Choose Lucia or Jason, a level and a listed outfit slot. Describe the outfit in Arabic or English; Extreme is the default. The five proposals use the actual item catalogue, outfit evidence, state and layer constraints. The original editor remains available. An occupied slot or experimental pieces require explicit acknowledgment. Before submitting, the engine checks and performs an in-memory write/read round-trip against the selected original save; the normal Save Garage write path is then used.
+
+- Normal selects catalogue garments with supported states; Rare also ranks game/mission or less-common evidence; Modded permits known costume/try-on garment hashes with clear warnings; Extreme adds more compatible roles and permits the engine's existing untested-state option. No same-slot clash bypass is enabled by the Studio.
+- Lock pieces and regenerate, remove a piece, swap just one role, change density, view layer/colour/hash, compare with previous slot, and enter the full manual editor. Favorites, previous outfit records and the most recent prompt stay locally. JSON import is checked against the current save; exports contain hashes and states, not the full save. On iOS, copy the JSON if a browser download is unavailable.
+- Automatic full decrypted backup of the previous local file is kept in Save Garage's existing local library before any outfit-editor write; an identical previous snapshot is reused. Existing original saves and the Preview 4 app are still separate. On encrypted or non-PS5 sources the backup is a decrypted copy, not a second encrypted transfer container.
+- Reference images: local approximate central palette extraction only. No remote upload, API key, paid model, or claimed visual garment recognition. A full local vision/language model would need additional assets and memory benchmarks, so is not bundled. The typed garment description provides semantic categories.
+- Colour matching uses exact catalogue variants and prefers game swatches/presets or thumbnail-derived colour where present, rather than relying only on labels or numeric indices. Conflicting label/swatch and missing colour data are displayed. A documented mislabeled body suit is not ranked as black. Nothing here guarantees the game's actual rendered colour; armour can revert to its active vest and masks may disappear.
+
+## Development
+The two very large upstream files are intentionally unmodified in Git to preserve the reference and avoid a huge duplicated diff; apply the small integration patch before bundling:
+```sh
+git apply --check ios_port/tools/smart-outfit.patch
+git apply ios_port/tools/smart-outfit.patch
+mkdir -p ios_port/src/garagemobile/upstream
+cp -R engine ui vendor assets ios_port/src/garagemobile/upstream/
+cp LICENSE NOTICE CREDITS.md ios_port/src/garagemobile/upstream/
+python ios_port/tools/patch_ui.py ios_port/src/garagemobile/upstream/ui/app.js
+PYTHONPATH=engine:tests:vendor python -m unittest test_smart_outfit test_modded_looks
+```
+CI runs these engine tests, the original regression tests, the real web UI on mobile-size viewports, and native simulator checks. Real PS5 rendering and the physical iPhone / LiveContainer remain an independent test. Never treat a native simulator or save round-trip as proof that the game keeps all outfit layers.

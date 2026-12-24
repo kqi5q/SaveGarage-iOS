@@ -390,7 +390,7 @@ class GarageMobile(toga.App):
                     "window.__sgSmokeChecks || '{}'"
                 ), timeout=25)
             checks = json.loads(snapshot)
-            expected = {"searchOpens", "searchFindsLocalPicker", "searchCloses", "localPickerOpens", "fixtureSelected", "previewViewport", "searchFitsPhone", "localFileTouchTarget", "bodySliderLayout", "pageWidthFixed", "wardrobeSplit", "wardrobePreview", "wardrobeList", "wardrobeCategory", "wardrobeWriteVisible"}
+            expected = {"searchOpens", "searchFindsLocalPicker", "searchCloses", "localPickerOpens", "fixtureSelected", "previewViewport", "searchFitsPhone", "localFileTouchTarget", "bodySliderLayout", "pageWidthFixed", "wardrobeSplit", "wardrobePreview", "wardrobeList", "wardrobeCategory", "wardrobeWriteVisible", "smartOutfitFullscreen", "smartOutfitFooter"}
             passed = set(checks) == expected and all(v is True for v in checks.values())
             print("SAVEGARAGE_UI_SMOKE: " + json.dumps(checks, sort_keys=True), flush=True)
             if not passed:
