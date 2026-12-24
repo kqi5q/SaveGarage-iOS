@@ -153,7 +153,7 @@ def audit(page,entry):
                 click(page,f'[data-sg-ios-sheet="{mode}"]')
                 assert page.locator('[data-wdx-shell]').get_attribute('data-wdx-sheet')==mode
                 capture(page,entry,'module-'+mode)
-                dock=page.locator('[data-wdx-write]').bounding_box()
+                dock=first(page,'.wdx-tab-write').bounding_box()
                 assert dock and dock['y']+dock['height']<=entry['screens']['module-'+mode]['view'][1]+1
         page.evaluate('window.auditWardrobe?.unmount()')
     attempt('wardrobe_module_fixture',module_fixture,entry)

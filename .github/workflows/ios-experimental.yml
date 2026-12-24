@@ -96,6 +96,9 @@ jobs:
             tests/test_checklist_optional.py \
             tests/test_activity_unlocks.py
 
+      - name: Verify local save resumes after restart
+        run: PYTHONPATH=engine:tests python -m unittest discover -s ios_port/tests -p test_local_resume.py -v
+
       - name: Verify native export staging with synthetic files
         run: PYTHONPATH=ios_port/src python -m unittest discover -s ios_port/tests -p test_native_export.py -v
 
@@ -146,12 +149,12 @@ jobs:
           PY
           mkdir -p Payload
           ditto "$APP" "Payload/$(basename "$APP")"
-          ditto -c -k --keepParent Payload GarageMobile-preview4.ipa
-          unzip -t GarageMobile-preview4.ipa
+          ditto -c -k --keepParent Payload GarageMobile-preview4-resume.ipa
+          unzip -t GarageMobile-preview4-resume.ipa
       - uses: actions/upload-artifact@v4
         with:
-          name: GarageMobile-preview4-unsigned
-          path: ios_port/GarageMobile-preview4.ipa
+          name: GarageMobile-preview4-resume-unsigned
+          path: ios_port/GarageMobile-preview4-resume.ipa
           if-no-files-found: error
       - name: Build and launch on iOS Simulator
         id: simulator

@@ -124,6 +124,10 @@ class GarageMobile(toga.App):
             self.stage = "Loading configuration"
             app.load_signin()
             app.keep_limits()
+            from .local_resume import LocalResume
+            resume = LocalResume(app)
+            if resume.restore():
+                print("SAVEGARAGE_LOCAL_RESUMED", flush=True)
             # The desktop updater and process lifecycle are not appropriate on iOS.
             self.stage = "Starting HTTP server"
             # Reuse loopback connections for the UI's bundled static resources.
@@ -145,7 +149,11 @@ class GarageMobile(toga.App):
 
                 def do_POST(self):
                     self._trace_smoke_route()
-                    return super().do_POST()
+                    try:
+                        return super().do_POST()
+                    finally:
+                        route = self.path.split("?", 1)[0]
+                        resume.capture(clear=route in ("/api/local-close", "/api/local-delete"))
 
                 def do_GET(self):
                     self._trace_smoke_route()
@@ -162,6 +170,7 @@ class GarageMobile(toga.App):
                         self.close_connection = True
                         raise
                     else:
+                        resume.capture()
                         if not getattr(type(self), "state_completed", False):
                             type(self).state_completed = True
                             print(f"SAVEGARAGE_STATE_SENT: {time.monotonic()-started:.2f}s", flush=True)
