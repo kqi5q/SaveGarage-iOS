@@ -65,6 +65,88 @@ local_file = '<input type="file" data-local-open ${busy}>'
 if script.count(local_file) != 1:
     raise SystemExit("The upstream local file input changed; check the iPhone import.")
 script = script.replace(local_file, '<input type="file" id="ios-local-file" aria-label="Choose a file" data-local-open ${busy}>', 1)
+# Collapsible task rail: the choice lives independently of save data and survives
+# normal editor redraws. A real button supports taps and keyboard activation.
+nav_start = '  function sectionNav(sel) {\n    const s = slotOf(S.slot);\n    return `<div class="edit-nav" data-edit-nav>'
+nav_new = """  let iosNavCollapsed = false;
+  try { iosNavCollapsed = localStorage.getItem('sg-ios-nav-collapsed') === '1'; } catch {}
+  function sectionNav(sel) {
+    const s = slotOf(S.slot);
+    const current = SECTIONS.find(([id]) => id === sel)?.[1] || 'All tasks';
+    const navLabel = iosNavCollapsed ? 'Expand task list' : 'Collapse task list';
+    return `<div class="edit-nav" data-edit-nav data-sg-ios-collapsed="${iosNavCollapsed}">"""
+nav_end = """<div class="sections" role="tablist" aria-label="What to edit">${SECTIONS.filter"""
+nav_end_new = """<div class="sections" id="sg-ios-edit-sections" role="tablist" aria-label="What to edit">${SECTIONS.filter"""
+nav_tail = """<span class="lbl">${name}</span></button>`).join('')}</div></div>`;"""
+nav_tail_new = """<span class="lbl">${name}</span></button>`).join('')}</div>
+        <button type="button" class="sg-ios-nav-toggle" data-act="ios-nav-toggle" aria-controls="sg-ios-edit-sections" aria-expanded="${!iosNavCollapsed}" aria-label="${esc(document.documentElement.lang === 'ar' ? (iosNavCollapsed ? 'إظهار الأقسام' : 'طي الأقسام') : navLabel)}">
+          <span class="sg-ios-nav-current">${esc(T(current))}</span>
+          <svg viewBox="0 0 24 24" width="24" height="24" fill="none" aria-hidden="true"><path d="M5 15l7-7 7 7" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button></div>`;"""
+nav_click = "    if (a === 'tab') {                         // a section,"
+nav_click_new = """    if (a === 'ios-nav-toggle') {
+      const nav = b.closest('[data-edit-nav]');
+      if (!nav) return;
+      iosNavCollapsed = !iosNavCollapsed;
+      nav.dataset.sgIosCollapsed = String(iosNavCollapsed);
+      b.setAttribute('aria-expanded', String(!iosNavCollapsed));
+      b.setAttribute('aria-label', document.documentElement.lang === 'ar'
+        ? (iosNavCollapsed ? 'إظهار الأقسام' : 'طي الأقسام')
+        : (iosNavCollapsed ? 'Expand task list' : 'Collapse task list'));
+      try { localStorage.setItem('sg-ios-nav-collapsed', iosNavCollapsed ? '1' : '0'); } catch {}
+      return;
+    }
+    if (a === 'tab') {                         // a section,"""
+for old, new in ((nav_start, nav_new), (nav_end, nav_end_new), (nav_tail, nav_tail_new), (nav_click, nav_click_new)):
+    if script.count(old) != 1:
+        raise SystemExit("iOS task rail hook changed: " + old[:80])
+    script = script.replace(old, new, 1)
+
+focus_old = "if (!el) el = main.querySelector('[data-edit-nav] .round[aria-selected=\"true\"]') || main.querySelector('h1');"
+focus_new = "if (!el) el = main.querySelector('[data-edit-nav][data-sg-ios-collapsed=\"true\"] .sg-ios-nav-toggle') || main.querySelector('[data-edit-nav] .round[aria-selected=\"true\"]') || main.querySelector('h1');"
+if script.count(focus_old) != 1:
+    raise SystemExit("iOS collapsed search focus hook changed")
+script = script.replace(focus_old, focus_new, 1)
+
+# The native shell intentionally does not start the desktop discovery backend.
+# Put the real local picker first instead of presenting a broken primary action.
+start_old = '  function viewPSConnect() {\n    const list = S.consoles, found = !!list?.length;'
+start_new = """  function viewPSConnect() {
+    if (!returnFile && onThisComputer() && document.documentElement.hasAttribute('data-sg-ios-preview')) {
+      const arabic = document.documentElement.lang === 'ar';
+      return `<section class="title-card st3-head sg-ios-local-start"><h1>${arabic ? 'افتح تخزينة من الآيفون' : 'Open a save on this iPhone'}</h1>
+        <p>${arabic ? 'اختر ملف تخزينة محلي للتعديل. الاتصال المباشر بالبلايستيشن غير متاح في هذه النسخة.' : 'Choose a local save to edit. Direct PlayStation connection is unavailable in this build.'}</p>
+        <div class="row"><button type="button" class="btn primary sg-ios-open-save" data-act="open-local-pick">${ic('folder')}${arabic ? 'فتح التخزينة من الملفات' : 'Open save from Files'}</button></div></section>
+        <div class="stack st3-body">${savesSafe(S.state)}${localFold()}${vodkaConnect()}</div>`;
+    }
+    const list = S.consoles, found = !!list?.length;"""
+if script.count(start_old) != 1:
+    raise SystemExit("iOS local starter hook changed")
+script = script.replace(start_old, start_new, 1)
+
+# Classic wardrobe categories must fit the phone too. Reuse the exact existing
+# category actions rather than duplicating their selection/editing logic.
+clothes_old = '''    return wdBulkBar(s, who) + clPromo(s, who, 'clothing') + `<div class="wd-layout"><nav aria-label="Categories"><ul class="wd-cats">${cats}</ul></nav>'''
+clothes_new = '''    const iosCats = WD_STYLE_GROUPS.map(([groupName, ids]) =>
+      `<optgroup label="${esc(T(groupName))}">${ids.map(id => {
+        const n = id === 'tattoos' ? ttOffered(s.file, who) : wdOffered(s.file, who, id).length;
+        return `<option value="${esc(id)}"${id === catNow ? ' selected' : ''}>${esc(T(catLabel(id)))} · ${nf.format(n)}</option>`;
+      }).join('')}</optgroup>`).join('');
+    return wdBulkBar(s, who) + clPromo(s, who, 'clothing') + `<div class="wd-layout"><nav aria-label="Categories"><label class="sg-ios-classic-category"><select data-sg-ios-wd-cat aria-label="${esc(T('Categories'))}">${iosCats}</select></label><ul class="wd-cats">${cats}</ul></nav>'''
+clothes_change_old = '    if (el.dataset.wdGame !== undefined) {'
+clothes_change_new = '''    if (el.dataset.sgIosWdCat !== undefined) {
+      const cat = el.value;
+      const button = Array.from(document.querySelectorAll('[data-act="wd-cat"]')).find(b => b.dataset.cat === cat);
+      if (button) button.click();
+      requestAnimationFrame(() => document.querySelector('[data-sg-ios-wd-cat]')?.focus({preventScroll:true}));
+      return;
+    }
+    if (el.dataset.wdGame !== undefined) {'''
+for old, new in ((clothes_old,clothes_new),(clothes_change_old,clothes_change_new)):
+    if script.count(old) != 1:
+        raise SystemExit("iOS classic wardrobe hook changed")
+    script = script.replace(old,new,1)
+
 target.write_text(script.replace(needle, shim + needle, 1), encoding="utf-8")
 
 # Phone wardrobe layout controls. Keep the upstream event/state machinery and
@@ -103,7 +185,7 @@ source_js = patch_once(source_js,
     return out.join('');""",
     """    for (const c of list) out.push(chip({attr: 'data-wdx-cat', val: c.id, label: c.label, count: now[c.id] || 0, on: b.cat === c.id, ic: icon(CAT_ICON[c.id] || 'tag'), dim: !now[c.id]}));
     const options = [{id: 'all', label: 'Everything', count: all}, ...list.map(c => ({...c, count: now[c.id] || 0}))];
-    const picker = `<label class="sg-ios-category"><select data-sg-ios-category aria-label="Categories">${options.map(c => `<option value="${esc(c.id)}"${b.cat === c.id ? ' selected' : ''}>${esc(c.label)} · ${n(c.count)}</option>`).join('')}</select></label>`;
+    const picker = `<label class="sg-ios-category"><select data-sg-ios-category aria-label="${esc(tr('Categories'))}">${options.map(c => `<option value="${esc(c.id)}"${b.cat === c.id ? ' selected' : ''}>${esc(tr(c.label))} · ${n(c.count)}</option>`).join('')}</select></label>`;
     return picker + out.join('');""")
 source_js = patch_once(source_js,
     """  function onChange(e) {

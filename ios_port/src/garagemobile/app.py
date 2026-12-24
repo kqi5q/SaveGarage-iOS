@@ -286,6 +286,7 @@ class GarageMobile(toga.App):
                           f"at {Path(frame.filename).name}:{frame.lineno}", flush=True)
             self.browser.url = origin
             deadline = time.monotonic() + 360
+            session_retries = 0
             while time.monotonic() < deadline:
                 await asyncio.sleep(2)
                 if await self.interface_visible():
@@ -307,6 +308,24 @@ class GarageMobile(toga.App):
                         if os.environ.get("SAVEGARAGE_SIM_MANUAL_IMPORT") != "1":
                             await self.run_simulator_smoke(smoke)
                     return
+                # The simulator (and some app containers) may withhold a
+                # Strict session cookie on the first file-to-HTTP navigation.
+                # Re-seed it only after observing our own loopback error page,
+                # and use the original authenticated bootstrap on the second try.
+                if self.last_ui_probe and session_retries < 2:
+                    try:
+                        probe = json.loads(self.last_ui_probe)
+                    except (TypeError, ValueError):
+                        probe = {}
+                    if probe.get("closedSession") and probe.get("origin") == origin.rstrip("/"):
+                        session_retries += 1
+                        self.last_ui_probe = None
+                        await self._set_initial_cookie(origin)
+                        if session_retries == 1:
+                            self.browser._impl.native.reload()
+                        else:
+                            self.browser.url = origin + "?sg_token=" + self.token
+                        print(f"SAVEGARAGE_SESSION_RETRY: {session_retries}", flush=True)
             if not self.loaded:
                 self.status.text = "Interface didn’t finish loading."
                 print("SAVEGARAGE_UI_ERROR: load deadline exceeded", flush=True)
@@ -397,7 +416,9 @@ class GarageMobile(toga.App):
                     if (document.title !== 'Save Garage') return null;
                     const rendered = Array.from(document.querySelectorAll('#main button, #main a, #main input'))
                         .some(el => el.getClientRects().length && getComputedStyle(el).visibility === 'visible');
-                    return {rendered, stage: document.readyState, errors: window.__sgStartupErrors || []};
+                    return {rendered, stage: document.readyState, origin: location.origin,
+                        closedSession: document.querySelector('h1')?.textContent.trim() === 'This Save Garage page has closed',
+                        errors: window.__sgStartupErrors || []};
                 })())"""
             ), timeout=3)
             if snapshot in (None, "null"):

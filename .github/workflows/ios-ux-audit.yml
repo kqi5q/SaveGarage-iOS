@@ -1,0 +1,32 @@
+name: iPhone UI interaction audit
+on:
+  push:
+    branches: [ios-layout-preview4]
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Prepare exact mobile source and synthetic save
+        run: |
+          python -m pip install 'cryptography>=41,<45' 'psutil>=7,<8' playwright
+          mkdir -p ios_port/src/garagemobile/upstream audit-report
+          cp -R engine ui vendor assets ios_port/src/garagemobile/upstream/
+          python ios_port/tools/patch_ui.py ios_port/src/garagemobile/upstream/ui/app.js
+          PYTHONPATH=engine:tests python ios_port/tests/make_simulator_fixtures.py audit-report
+      - name: Test mobile viewport and interaction
+        run: python ios_port/tests/ux_audit.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ios-ux-audit-report
+          path: |
+            audit-report/*.json
+            audit-report/*.png
+          if-no-files-found: warn

@@ -1,7 +1,7 @@
 name: Experimental iOS IPA
 on:
   push:
-    branches: [ios-layout-preview3]
+    branches: [ios-layout-preview4]
     paths:
       - 'ios_port/**'
       - 'engine/**'
@@ -138,7 +138,7 @@ jobs:
           ats["NSAllowsLocalNetworking"] = True
           exceptions = ats.setdefault("NSExceptionDomains", {})
           exceptions.setdefault("127.0.0.1", {})["NSExceptionAllowsInsecureHTTPLoads"] = True
-          info["CFBundleDisplayName"] = "Garage Preview 3"
+          info["CFBundleDisplayName"] = "Garage Preview 4"
           info["NSLocalNetworkUsageDescription"] = "Connect to your own PlayStation on your local network."
           p.write_bytes(plistlib.dumps(info))
           assert plistlib.loads(p.read_bytes())["NSAppTransportSecurity"]["NSAllowsLocalNetworking"]
@@ -146,12 +146,12 @@ jobs:
           PY
           mkdir -p Payload
           ditto "$APP" "Payload/$(basename "$APP")"
-          ditto -c -k --keepParent Payload GarageMobile-preview3.ipa
-          unzip -t GarageMobile-preview3.ipa
+          ditto -c -k --keepParent Payload GarageMobile-preview4.ipa
+          unzip -t GarageMobile-preview4.ipa
       - uses: actions/upload-artifact@v4
         with:
-          name: GarageMobile-preview3-unsigned
-          path: ios_port/GarageMobile-preview3.ipa
+          name: GarageMobile-preview4-unsigned
+          path: ios_port/GarageMobile-preview4.ipa
           if-no-files-found: error
       - name: Build and launch on iOS Simulator
         id: simulator
@@ -183,6 +183,7 @@ jobs:
           BUNDLE=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$APP/Info.plist")
           xcrun simctl boot "$UDID" || true
           xcrun simctl bootstatus "$UDID" -b
+          codesign --force --deep --sign - "$APP"
           xcrun simctl install "$UDID" "$APP"
           echo "installed=true" >> "$GITHUB_OUTPUT"
           CONTAINER=$(xcrun simctl get_app_container "$UDID" "$BUNDLE" data)
@@ -268,7 +269,7 @@ jobs:
           cp tests/simulator_ui.js "$APP/app/garagemobile/simulator_ui.js"
           PYTHONPATH=../tests python tests/make_simulator_fixtures.py "$APP/app/garagemobile"
           # Re-sign the simulator bundle after adding the test resources.
-          codesign --force --sign - "$APP"
+          codesign --force --deep --sign - "$APP"
           xcrun simctl install "$UDID" "$APP"
           CONTAINER=$(xcrun simctl get_app_container "$UDID" "$BUNDLE" data)
           # Search only the isolated simulator, not the build host or a user

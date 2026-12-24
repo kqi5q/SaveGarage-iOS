@@ -255,3 +255,129 @@ html[data-sg-ios-preview] .sg-ios-sheet-controls, html[data-sg-ios-preview] .sg-
 /* Keep the full-screen sheet controls on phone layouts only. */
 html[data-sg-ios-preview] .wdx-shell[data-wdx-layout="phone"][data-wdx-full="true"]:not([data-wdx-photo="true"]) .sg-ios-sheet-controls { display:flex; }
 html[data-sg-ios-preview] .wdx-shell[data-wdx-layout="phone"] .sg-ios-category { display:flex; }
+
+/* Fold the sticky task list up, rather than forcing the user to scroll around
+   seven rows of navigation. The handle is always reachable in both states. */
+html[data-sg-ios-preview] .sg-ios-nav-toggle { display:none; }
+@media (max-width: 699px), (orientation: landscape) and (max-height: 580px) {
+  html[data-sg-ios-preview] .edit-nav {
+    gap:4px; padding-block:6px 2px; min-inline-size:0; max-inline-size:100%;
+  }
+  html[data-sg-ios-preview] .edit-nav .en-row { min-block-size:44px; gap:6px; }
+  html[data-sg-ios-preview] .edit-nav .sections {
+    max-block-size:min(38dvh, 250px); overflow-y:auto; overflow-x:hidden;
+    overscroll-behavior-y:contain; scrollbar-width:thin;
+    gap:4px; padding:2px 4px 4px;
+  }
+  html[data-sg-ios-preview] .edit-nav .round {
+    min-height:44px; padding-inline:10px; max-inline-size:100%;
+    white-space:normal; overflow-wrap:anywhere;
+  }
+  html[data-sg-ios-preview] .sg-ios-nav-toggle {
+    display:flex; align-items:center; justify-content:center; gap:8px;
+    min-height:44px; width:100%; min-inline-size:0; border:0;
+    background:var(--sg-surface-1); color:var(--sg-text-1);
+    border-radius:10px; padding:4px 12px; font-weight:600;
+  }
+  html[data-sg-ios-preview] .sg-ios-nav-toggle svg { flex:none; color:var(--sg-text-1); }
+  html[data-sg-ios-preview] .sg-ios-nav-current { display:none; }
+  html[data-sg-ios-preview] .edit-nav[data-sg-ios-collapsed="true"] :is(.en-row,.sections) { display:none !important; }
+  html[data-sg-ios-preview] .edit-nav[data-sg-ios-collapsed="true"] .sg-ios-nav-current {
+    display:block; overflow:hidden; white-space:nowrap; text-overflow:ellipsis;
+  }
+  html[data-sg-ios-preview] .edit-nav[data-sg-ios-collapsed="true"] .sg-ios-nav-toggle svg { transform:rotate(180deg); }
+  html[data-sg-ios-preview] .edit-nav[data-sg-ios-collapsed="true"] { padding-block:2px; margin-block-end:8px; }
+}
+
+/* Quick mode has deliberately no 3D/list split to resize; don't spend a row
+   on an inactive handle. */
+@media (max-width: 699px) {
+  html[data-sg-ios-preview] .wdx-shell[data-wdx-layout="phone"][data-wdx-full="true"][data-wdx-quick="true"] {
+    grid-template-areas:"bar" "sheet" "foot";
+    grid-template-rows:auto minmax(0,1fr) auto;
+  }
+  html[data-sg-ios-preview] .wdx-shell[data-wdx-layout="phone"][data-wdx-full="true"][data-wdx-quick="true"] .sg-ios-sheet-controls {display:none}
+}
+
+/* A dedicated search row fixes the overlapped masthead hit target on phones.
+   The desktop self-update/quit commands are not implemented by this IPA. */
+@media (max-width:699px), (orientation:landscape) and (max-height:580px) {
+  html[data-sg-ios-preview] #mast #find-pill {
+    position:relative; inset:auto; z-index:2; order:8; flex:1 0 100%;
+    display:flex; justify-content:flex-start; min-height:44px;
+    border:1px solid var(--sg-line-2); border-radius:10px;
+    background:var(--sg-input-bg); color:var(--sg-text-2); padding-inline:12px;
+  }
+  html[data-sg-ios-preview] #mast #find-pill::after { inset:0; }
+  html[data-sg-ios-preview] #mast #find-pill .mast-pill-label {
+    position:static; width:auto; height:auto; margin:0; overflow:visible;
+    clip:auto; clip-path:none; white-space:normal;
+  }
+  html[data-sg-ios-preview] #mast #lang { min-height:44px; }
+  html[data-sg-ios-preview] #mast :is(#update-pill,#quit,[data-act="update-check"],label:has([data-act="update-auto"])) {display:none!important}
+  html[data-sg-ios-preview] .sg-ios-local-start .sg-ios-open-save { width:100%; min-height:52px; justify-content:center; }
+  html[data-sg-ios-preview] .sg-ios-local-start { gap:8px; }
+}
+
+/* Classic clothing catalogue: its grid/flex descendants were wider than
+   the phone, then clipped by our page-level horizontal overflow lock. */
+html[data-sg-ios-preview] .sg-ios-classic-category {display:none}
+@media (max-width:699px), (orientation:landscape) and (max-height:580px) {
+  html[data-sg-ios-preview] #main :is(.wd-layout,.wd-layout > nav,.wd-main,.ga-layout,.ga-layout > nav) {
+    min-inline-size:0; max-inline-size:100%; box-sizing:border-box;
+  }
+  html[data-sg-ios-preview] #main .wd-layout {grid-template-columns:minmax(0,1fr)}
+  html[data-sg-ios-preview] #panel[aria-labelledby="tab-wardrobe"] {
+    inline-size:100%; min-inline-size:0; max-inline-size:100%; box-sizing:border-box;
+  }
+  html[data-sg-ios-preview] #panel[aria-labelledby="tab-wardrobe"] > * {
+    min-inline-size:0; max-inline-size:100%; box-sizing:border-box;
+  }
+  html[data-sg-ios-preview] #panel[aria-labelledby="tab-wardrobe"] :is(.wd3-intro,.wd3-intro-t,.wd3-intro-act,.wd3-intro-more,.wd3-bulk,.wd3-who-row,.wd3-who,.wd-who-card,.wd-who-txt,.wd3-tabs,.wd-layout,.wd-main,.wd-tools,.wd-tools-grid,.wd-stage-card,.gg3-wlist,.gg3-wtile,#wd-items,.finder,.search) {
+    min-inline-size:0; max-inline-size:100%; box-sizing:border-box;
+  }
+  html[data-sg-ios-preview] #panel[aria-labelledby="tab-wardrobe"] .wd3-intro {
+    display:grid; grid-template-columns:38px minmax(0,1fr); gap:8px;
+  }
+  html[data-sg-ios-preview] #panel[aria-labelledby="tab-wardrobe"] :is(.wd3-intro-act,.wd3-intro-more) {
+    grid-column:1/-1; inline-size:100%;
+  }
+  html[data-sg-ios-preview] #panel[aria-labelledby="tab-wardrobe"] .wd3-intro-act .btn {
+    inline-size:100%; min-inline-size:0; padding-inline:12px; white-space:normal;
+  }
+  html[data-sg-ios-preview] #panel[aria-labelledby="tab-wardrobe"] .wd3-intro-t {
+    overflow-wrap:anywhere;
+  }
+  html[data-sg-ios-preview] #panel[aria-labelledby="tab-wardrobe"] .wd3-tabs {
+    flex-wrap:wrap; overflow:visible;
+  }
+  html[data-sg-ios-preview] #panel[aria-labelledby="tab-wardrobe"] .wd3-who .wd-who-card {
+    flex:1 1 135px; inline-size:auto; overflow:hidden;
+  }
+  html[data-sg-ios-preview] #panel[aria-labelledby="tab-wardrobe"] .wd-who-inner {min-inline-size:0; gap:5px;}
+  html[data-sg-ios-preview] #panel[aria-labelledby="tab-wardrobe"] .wd3-who-on {width:24px;height:24px;}
+  html[data-sg-ios-preview] #panel[aria-labelledby="tab-wardrobe"] .wd-layout > nav:has(.sg-ios-classic-category) .wd-cats {display:none}
+  html[data-sg-ios-preview] #panel[aria-labelledby="tab-wardrobe"] .sg-ios-classic-category {display:block; width:100%}
+  html[data-sg-ios-preview] #panel[aria-labelledby="tab-wardrobe"] .sg-ios-classic-category select {
+    width:100%; min-width:0; min-height:48px; font-size:16px; border:1px solid var(--sg-line-2);
+    border-radius:10px; background:var(--sg-input-bg); color:var(--sg-text-1); padding-inline:10px;
+  }
+  html[data-sg-ios-preview] #panel[aria-labelledby="tab-wardrobe"] .wd-tools .search {
+    flex:1 1 100%; width:100%; min-width:0; max-width:100%;
+  }
+  html[data-sg-ios-preview] #panel[aria-labelledby="tab-wardrobe"] .wd-tools .search input {
+    width:100%; min-width:0; max-width:100%; font-size:16px;
+  }
+  html[data-sg-ios-preview] #panel[aria-labelledby="tab-wardrobe"] .wd-tools .row {
+    width:100%; min-width:0; gap:6px;
+  }
+  html[data-sg-ios-preview] #panel[aria-labelledby="tab-wardrobe"] .gg3-wlist {
+    grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px;
+  }
+  html[data-sg-ios-preview] #panel[aria-labelledby="tab-wardrobe"] :is(.gg3-wtile,.gg3-nm,.gg3-acts,.gg3-wsws) {
+    overflow-wrap:anywhere; min-width:0; max-width:100%;
+  }
+  html[data-sg-ios-preview] #panel[aria-labelledby="tab-wardrobe"] .gg3-pic {
+    inline-size:100%; min-inline-size:0; max-inline-size:100%; box-sizing:border-box;
+  }
+}

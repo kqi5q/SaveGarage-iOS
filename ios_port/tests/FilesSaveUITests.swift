@@ -4,7 +4,7 @@ final class FilesSaveUITests: XCTestCase {
     @MainActor
     func testSystemSaveButtonWritesFixture() throws {
         continueAfterFailure = false
-        let app = XCUIApplication(bundleIdentifier: "io.github.kqi5q.preview2.garagemobile")
+        let app = XCUIApplication(bundleIdentifier: "io.github.kqi5q.preview4.garagemobile")
         app.launch()
 
         let save = app.navigationBars.buttons["Save"].firstMatch
@@ -48,7 +48,7 @@ final class FilesSaveUITests: XCTestCase {
             chooseCandidates.allElementsBoundByIndex.first { $0.isHittable && $0.isEnabled }
         }
         let actions = web.buttons.matching(NSPredicate(
-            format: "label CONTAINS[c] %@ OR label ==[c] %@", "Got a save file someone sent you", "Open a save on this computer"
+            format: "label CONTAINS[c] %@ OR label ==[c] %@ OR label ==[c] %@", "Got a save file someone sent you", "Open a save on this computer", "Open save from Files"
         ))
         let launchReady = actions.firstMatch.waitForExistence(timeout: 230) || chooseCandidates.firstMatch.exists
         XCTAssertTrue(launchReady, "Original local import controls did not appear")
@@ -171,3 +171,4 @@ final class FilesSaveUITests: XCTestCase {
         add(reopened)
     }
 }
+

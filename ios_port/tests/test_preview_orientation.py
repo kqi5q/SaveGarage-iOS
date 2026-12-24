@@ -22,3 +22,16 @@ class PreviewLayoutTests(unittest.TestCase):
         self.assertIn("data-sg-ios-category", browse)
         self.assertIn("setCategory(e.target.value, 'all')", browse)
         self.assertIn("data-wdx-write", shell)
+
+    def test_task_rail_and_classic_wardrobe(self):
+        root = Path(__file__).parents[1] / "src" / "garagemobile" / "upstream" / "ui"
+        app = (root / "app.js").read_text()
+        css = (root / "ios-layout-preview.css").read_text()
+        self.assertIn('data-act="ios-nav-toggle"', app)
+        self.assertIn("iosNavCollapsed = !iosNavCollapsed", app)
+        self.assertIn('aria-controls="sg-ios-edit-sections"', app)
+        self.assertIn('data-sg-ios-wd-cat', app)
+        self.assertIn("b.dataset.cat === cat", app)
+        self.assertIn('data-sg-ios-collapsed="true"', css)
+        self.assertIn('grid-template-columns:repeat(2,minmax(0,1fr))', css)
+        self.assertIn("Open save from Files", app)
