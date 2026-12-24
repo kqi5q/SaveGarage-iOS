@@ -1,7 +1,7 @@
 """Run the real Studio UI in the bundled phone web app on synthetic saves only."""
 import json, os, secrets, shutil, sys, tempfile, threading
 from pathlib import Path
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import sync_playwright, expect
 ROOT=Path(__file__).resolve().parents[2]
 BUNDLED=ROOT/'ios_port/src/garagemobile/upstream'
 sys.path[:0]=[str(BUNDLED/p) for p in ('engine','engine/workers','vendor')]+[str(ROOT/'tests')]
@@ -65,7 +65,7 @@ def run():
                     value=pg.locator('[data-sos-share]').input_value();assert json.loads(value)['format']=='save-garage-smart-outfit'
                     pg.locator('[data-sos-file="outfit"]').set_input_files({'name':'outfit.json','mimeType':'application/json','buffer':value.encode()})
                     pg.locator('[data-sos="variant"]').first.wait_for()
-                    pg.wait_for_function("document.querySelectorAll('[data-sos=variant]').length===1")
+                    expect(pg.locator('[data-sos="variant"]')).to_have_count(1,timeout=30000)
                     assert not errors,errors
                     pg.screenshot(path=str(ROOT/f'smart-outfit-{w}x{h}-{lang}.png'))
                     # Verify staging path through the real app on the first device.
