@@ -35,7 +35,7 @@
     const ar=host.lang()==='ar', t=(en,a)=>ar?a:en, roles={helmet:['Helmet','خوذة'],mask:['Mask','ماسك'],glasses:['Glasses','نظارات'],armour:['Armour','درع'],arms:['Arm pads','واقي ذراع'],legs:['Leg pads','واقي ساق'],gloves:['Gloves','قفازات'],belt:['Belt','حزام'],bag:['Bag','حقيبة'],boots:['Shoes','حذاء'],pants:['Bottoms','بنطلون'],top:['Top','قميص'],head:['Headwear','غطاء رأس'],neck:['Neck accessory','إكسسوار رقبة'],watch:['Watch','ساعة'],bracelet:['Bracelet','سوار'],ring:['Ring','خاتم'],ears:['Earrings','حلق'],socks:['Socks','جوارب']};
     const role=x=>roles[x] ? t(...roles[x]) : x;
     const last=read(LAST,{});
-    const st={who:host.who(),level:'Extreme',density:100,prompt:typeof last.prompt==='string'?last.prompt:'',slot:'',variants:[],selected:0,locks:new Set(),busy:false,err:'',history:[],seed:0,photo:'',imageColor:'',expand:false,compare:false,ack:false,overwrite:false,q:'',showFav:false,share:'',favorites:read(KEY,[]),backups:read(BACKUPS,[]),showBackups:false,catalogQuery:'',catalogRare:true,catalogResults:[],catalogOpen:false};
+    const st={who:host.who(),level:'Extreme',density:100,prompt:typeof last.prompt==='string'?last.prompt:'',slot:'',variants:[],selected:0,locks:new Set(),busy:false,saved:null,err:'',history:[],seed:0,photo:'',imageColor:'',expand:false,compare:false,ack:false,overwrite:false,q:'',showFav:false,share:'',favorites:read(KEY,[]),backups:read(BACKUPS,[]),showBackups:false,catalogQuery:'',catalogRare:true,catalogResults:[],catalogOpen:false};
     if(!Array.isArray(st.favorites)) st.favorites=[];
     if(!Array.isArray(st.backups)) st.backups=[];
     const dlg=document.createElement('dialog'); dlg.className='sos-dialog'; dlg.dir=ar?'rtl':'ltr'; dlg.setAttribute('aria-label','Smart Outfit Studio');
@@ -88,8 +88,8 @@
           ${btn('catalogSearch',t('Search catalogue','بحث في الكتالوج'),st.busy?'disabled':'')}
           <div class="sos-pieces">${st.catalogResults.map(x=>`<article class="sos-piece"><div class="sos-thumb">${host.pic(st.who,x.id)}</div><div><b>${e(x.name)}</b><small>${e(role(x.role))} · ${e(x.id)} · ${e(x.color||'unknown')}</small><small>${e(x.warnings?.join(', ')||'')}</small></div>${btn('catalogAdd',t('Add','إضافة'),`data-id="${x.id}" ${st.busy?'disabled':''}`)}</article>`).join('')}</div></details>
         </section></div></div>
-       <footer class="sos-footer"><div><b>${p.length} ${t('pieces selected','قطعة مختارة')}</b><small>${t('Original save is retained by Save Garage.','الأصل يبقى محفوظًا في Save Garage.')}</small></div><div>${btn('manual',t('Manual edit','تعديل يدوي'),v&&!st.busy?'':'disabled')}${btn('apply',t('Apply outfit','تطبيق الطقم'),v&&!st.busy&&st.slot?'class="sos-primary"':'class="sos-primary" disabled')}</div></footer>`;
-      for(const el of dlg.querySelectorAll('select,input,textarea')) if(st.busy && !el.readOnly) el.disabled=true;
+       <footer class="sos-footer"><div>${st.saved?'<b role="status">'+e(t('Saved and verified in the edited file','تم الحفظ والتحقق من ملف التخزينة'))+'</b><small>'+e(t('Equip the saved outfit from the wardrobe in game.','البس الطقم من خزانة الملابس داخل اللعبة.'))+'</small>':st.err?'<b class="sos-error" role="alert">'+e(st.err)+'</b>':'<b>'+p.length+' '+e(t('pieces selected','قطعة مختارة'))+'</b><small>'+e(t('Original save is retained by Save Garage.','الأصل يبقى محفوظًا في Save Garage.'))+'</small>'}</div><div>${st.saved?(st.saved.local?btn('saveExport',t('Export edited save','تصدير التخزينة المعدلة'),'class="sos-primary"'):'')+btn('close',t('Done','تم')):btn('manual',t('Manual edit','تعديل يدوي'),v&&!st.busy?'':'disabled')+btn('apply',st.busy?t('Working…','جاري العمل…'):t('Save outfit to slot','حفظ الطقم في الخانة'),v&&!st.busy&&st.slot?'class="sos-primary"':'class="sos-primary" disabled')}</div></footer>`;
+      for(const el of dlg.querySelectorAll('select,input,textarea')) if((st.busy||st.saved) && !el.readOnly) el.disabled=true;
     }
     async function request(path,body) {
       const r=await host.api(path,{...body,who:st.who,slot:st.slot});
@@ -127,14 +127,17 @@
       st.busy=true;st.err='';draw();
       try{
         const got=await request('/api/smart-outfit/inspect',{target:v.target,allowUntested:!!v.allowUntested});
-        await host.stage(st.who,st.slot,got.target,!!got.allowUntested,manual);
-        dlg.close();
+        const result=await host.stage(st.who,st.slot,got.target,!!got.allowUntested,manual);
+        if(manual){dlg.close();return;}
+        if(!result?.saved)throw Error(t('Save was not confirmed','لم يتم تأكيد الحفظ'));
+        st.saved=result;st.busy=false;draw();
       }catch(err){fatal(err.message||err);}
     }
     dlg.addEventListener('click',async ev=>{
       const b=ev.target.closest('[data-sos]');if(!b)return;const a=b.dataset.sos,id=b.dataset.id,i=Number(b.dataset.i),v=current();
-      if(a==='close'){dlg.close();return;}
-      if(st.busy)return;
+      if(a==='close'){if(!st.busy)dlg.close();return;}
+      if(a==='saveExport'&&st.saved?.local){dlg.close();await host.exportSaved();return;}
+      if(st.busy||st.saved)return;
       if(a==='generate')return generate();
       if(a==='catalogSearch'){
         st.busy=true;st.err='';st.catalogOpen=true;draw();
@@ -194,6 +197,7 @@
       draw();
     });
     dlg.addEventListener('toggle',ev=>{if(ev.target.matches?.('[data-sos-catalog]'))st.catalogOpen=ev.target.open;},true);
+    dlg.addEventListener('cancel',ev=>{if(st.busy)ev.preventDefault();});
     dlg.addEventListener('close',()=>{if(st.photo)URL.revokeObjectURL(st.photo);active=null;dlg.remove();from?.isConnected&&from.focus({preventScroll:true});});
     active=dlg;document.body.append(dlg);dlg.showModal();draw();
     st.busy=true;draw();

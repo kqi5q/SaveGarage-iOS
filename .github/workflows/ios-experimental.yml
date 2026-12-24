@@ -36,7 +36,9 @@ jobs:
           cp LICENSE NOTICE CREDITS.md ios_port/src/garagemobile/upstream/
           python ios_port/tools/patch_ui.py ios_port/src/garagemobile/upstream/ui/app.js
       - name: Test Smart Outfit engine and local backup
-        run: python -m pytest -q tests/test_smart_outfit.py tests/test_modded_looks.py
+        run: |
+          python -m pytest -q tests/test_smart_outfit.py tests/test_modded_looks.py
+          PYTHONPATH=engine:tests:vendor python ios_port/tests/smart_outfit_save_http.py
       - name: Test real studio at three viewport sizes and Arabic
         run: |
           python -m playwright install --with-deps chromium
@@ -50,7 +52,7 @@ jobs:
   build:
     # Try the alternate standard Intel image after repeated allocation errors.
     # The generic iphoneos build still targets arm64; all tests stay enabled.
-    runs-on: macos-26-intel
+    runs-on: macos-26
     timeout-minutes: 50
     steps:
       - uses: actions/checkout@v4
@@ -176,7 +178,7 @@ jobs:
           exceptions = ats.setdefault("NSExceptionDomains", {})
           exceptions.setdefault("127.0.0.1", {})["NSExceptionAllowsInsecureHTTPLoads"] = True
           info["CFBundleDisplayName"] = "Garage Preview 5"
-          info["CFBundleVersion"] = "5"
+          info["CFBundleVersion"] = "6"
           info["NSLocalNetworkUsageDescription"] = "Connect to your own PlayStation on your local network."
           p.write_bytes(plistlib.dumps(info))
           assert plistlib.loads(p.read_bytes())["NSAppTransportSecurity"]["NSAllowsLocalNetworking"]
@@ -184,12 +186,12 @@ jobs:
           PY
           mkdir -p Payload
           ditto "$APP" "Payload/$(basename "$APP")"
-          ditto -c -k --keepParent Payload GarageMobile-preview5-smart-outfit.ipa
-          unzip -t GarageMobile-preview5-smart-outfit.ipa
+          ditto -c -k --keepParent Payload GarageMobile-preview5-build6-savefix.ipa
+          unzip -t GarageMobile-preview5-build6-savefix.ipa
       - uses: actions/upload-artifact@v4
         with:
-          name: GarageMobile-preview5-smart-outfit-unsigned
-          path: ios_port/GarageMobile-preview5-smart-outfit.ipa
+          name: GarageMobile-preview5-build6-savefix-unsigned
+          path: ios_port/GarageMobile-preview5-build6-savefix.ipa
           if-no-files-found: error
       - name: Build and launch on iOS Simulator
         id: simulator

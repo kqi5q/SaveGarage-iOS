@@ -23,3 +23,6 @@ python ios_port/tools/patch_ui.py ios_port/src/garagemobile/upstream/ui/app.js
 PYTHONPATH=engine:tests:vendor python -m unittest test_smart_outfit test_modded_looks
 ```
 CI runs these engine tests, the original regression tests, the real web UI on mobile-size viewports, and native simulator checks. Real PS5 rendering and the physical iPhone / LiveContainer remain an independent test. Never treat a native simulator or save round-trip as proof that the game keeps all outfit layers.
+
+## Build 6 save fix
+The studio now awaits the original save transaction, checks the exact saved slot from disk, and offers export only after verified completion. A generated preview is not a saved outfit. The chosen saved slot is not automatically equipped in the game. The synthetic HTTP test checks both characters, multiple writes, export bytes, and restart recovery.

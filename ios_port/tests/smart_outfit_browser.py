@@ -1,7 +1,7 @@
 """Run the real Studio UI in the bundled phone web app on synthetic saves only."""
 import json, os, secrets, shutil, sys, tempfile, threading
 from pathlib import Path
-from playwright.sync_api import sync_playwright, expect
+from playwright.sync_api import sync_playwright
 ROOT=Path(__file__).resolve().parents[2]
 BUNDLED=ROOT/'ios_port/src/garagemobile/upstream'
 sys.path[:0]=[str(BUNDLED/p) for p in ('engine','engine/workers','vendor')]+[str(ROOT/'tests')]
@@ -65,11 +65,29 @@ def run():
                     value=pg.locator('[data-sos-share]').input_value();assert json.loads(value)['format']=='save-garage-smart-outfit'
                     pg.locator('[data-sos-file="outfit"]').set_input_files({'name':'outfit.json','mimeType':'application/json','buffer':value.encode()})
                     pg.locator('[data-sos="variant"]').first.wait_for()
-                    expect(pg.locator('[data-sos="variant"]')).to_have_count(1,timeout=30000)
+                    from playwright.sync_api import expect
+                    expect(pg.locator('[data-sos=variant]')).to_have_count(1)
                     assert not errors,errors
                     pg.screenshot(path=str(ROOT/f'smart-outfit-{w}x{h}-{lang}.png'))
-                    # Verify staging path through the real app on the first device.
+                    # Real click -> save job -> exact edited file -> local resume.
                     if w==320:
+                        who=pg.locator('[data-sos-field="who"]').input_value()
+                        slot=pg.locator('[data-sos-field="slot"]').input_value()
+                        target=json.loads(value)['target']
+                        ack=pg.locator('[data-sos-field="ack"]')
+                        if ack.count():ack.check()
+                        overwrite=pg.locator('[data-sos-field="overwrite"]')
+                        if overwrite.count():overwrite.check()
+                        pg.locator('[data-sos="apply"]').click()
+                        expect(pg.locator('.sos-footer [role="status"]')).to_contain_text('Saved and verified',timeout=180000)
+                        from outfiteditor import export
+                        edited=app.local_result(app.STATE['slots'][0]).read_bytes()
+                        assert export(edited,who,slot)['kits']==target['kits']
+                        assert app.STATE['slots'][0].get('modified')
+                        assert pg.locator('[data-sos="saveExport"]').count()==1
+                        pg.locator('.sos-footer [data-sos="close"]').click()
+                        pg.locator('.sos-dialog').wait_for(state='detached')
+                    elif w==852:
                         ack=pg.locator('[data-sos-field="ack"]')
                         if ack.count():ack.check()
                         overwrite=pg.locator('[data-sos-field="overwrite"]')
@@ -78,7 +96,7 @@ def run():
                         pg.locator('.sos-dialog').wait_for(state='detached',timeout=30000)
                         assert pg.locator('[data-act="wd-sub"][data-sub="editor"][aria-selected="true"]').count()
                     else:pg.locator('[data-sos="close"]').click()
-                    print(f'PASS {w}×{h} {lang} generate, import, preview, favorite, fixed footer')
+                    print(f'PASS {w}×{h} {lang} generate, import, preview, favorite, fixed footer, save or manual path')
                     pg.close()
                 browser.close()
         finally:srv.shutdown();thread.join()

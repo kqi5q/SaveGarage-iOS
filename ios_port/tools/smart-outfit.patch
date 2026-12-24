@@ -1,5 +1,5 @@
 diff --git a/engine/app.py b/engine/app.py
-index e6c47ba..f3f010a 100644
+index e6c47ba..e42f5e5 100644
 --- a/engine/app.py
 +++ b/engine/app.py
 @@ -6405,6 +6405,47 @@ def _charlooks_custom_list(store):
@@ -59,28 +59,50 @@ index e6c47ba..f3f010a 100644
          folder = sess / 'edited'
          folder.mkdir(exist_ok=True)
          tmp = folder / 'pending.tmp'
-@@ -9165,7 +9208,7 @@ class _Parts:
+@@ -6459,8 +6502,20 @@ def patch_prepare(slot_file, edits):
+         # at least this much.
+         data = money.repad(data)
+         try:
+-            tmp.write_bytes(data)
++            write_whole(tmp, data, sync=True)
++            if edits.get('outfitEditor'):
++                validate_recovery(tmp.read_bytes())
++                import outfiteditor
++                for who, plan in edits['outfitEditor'].items():
++                    if who not in ('jason', 'lucia') or not isinstance(plan, dict):
++                        continue
++                    for si, target in plan.get('slots', {}).items():
++                        ks, label, flag = outfiteditor._target(target)
++                        got = outfiteditor.export(tmp.read_bytes(), who, si)
++                        if got['kits'] != [[outfiteditor._hex(g), outfiteditor._hex(st)] for g, st in ks] or got['label'] != outfiteditor._hex(label) or got['flag'] != flag:
++                            raise Fail('outfit_not_saved', 'Written outfit does not match requested slot')
+             os.replace(tmp, folder / slot['inner'])
++            sync_dir(folder)
+         except BaseException:                   # a full drive: the earlier edited file stays, never half of one
+             tmp.unlink(missing_ok=True)
+             raise
+@@ -9165,7 +9220,7 @@ class _Parts:
  # pick).
  SCAN_QUIET_POSTS = frozenset(('/api/preview', '/api/discover', '/api/network', '/api/drafts', '/api/slot-note',
                                '/api/garage/buildpreset-preview', '/api/worker/test', '/api/update/check',
 -                              '/api/outfit-editor/check', '/api/local-open-folder'))
-+                              '/api/outfit-editor/check', '/api/smart-outfit/generate', '/api/smart-outfit/inspect', '/api/smart-outfit/search', '/api/local-open-folder'))
++                              '/api/outfit-editor/check', '/api/smart-outfit/generate', '/api/smart-outfit/inspect', '/api/smart-outfit/search', '/api/smart-outfit/verify', '/api/local-open-folder'))
  
  
  def public_state(polling=False):
-@@ -11271,6 +11314,7 @@ class H(BaseHTTPRequestHandler):
+@@ -11271,6 +11326,7 @@ class H(BaseHTTPRequestHandler):
                  if path not in ('/api/patch', '/api/preview', '/api/stunt-edits', '/api/cancel', '/api/quit', '/api/network',
                                  '/api/restore', '/api/update/check', '/api/update/settings', '/api/update/restart', '/api/update/install',
                                  '/api/outfit-editor/check', '/api/outfit-editor/import', '/api/garage/share', '/api/charlooks/check',
-+                                '/api/smart-outfit/generate', '/api/smart-outfit/inspect', '/api/smart-outfit/search',
++                                '/api/smart-outfit/generate', '/api/smart-outfit/inspect', '/api/smart-outfit/search', '/api/smart-outfit/verify',
                                  '/api/charlooks/custom',   # 1.65.0 (kerosene-165): session store only, nothing written to the save
                                  '/api/garage/import', '/api/garage/remove-preview', '/api/garage/recover-preview', '/api/garage/buildpresets',
                                  '/api/garage/buildpreset-preview') and not xbox_multi:
-@@ -11567,6 +11611,31 @@ class H(BaseHTTPRequestHandler):
+@@ -11567,6 +11623,52 @@ class H(BaseHTTPRequestHandler):
                            'model': charlooksadd.resolve_model(x['preset'].get('model'))} for x in built]
                  return self._send(200, {'ok': True, 'added': added, 'look': added[0]['look'], 'dropped': added[0]['dropped'],
                                          'model': added[0]['model'], 'looks': _charlooks_custom_list(store)})
-+            if path in ('/api/smart-outfit/generate', '/api/smart-outfit/inspect', '/api/smart-outfit/search'):
++            if path in ('/api/smart-outfit/generate', '/api/smart-outfit/inspect', '/api/smart-outfit/search', '/api/smart-outfit/verify'):
 +                if body.get('selectionId') != STATE.get('selectionId'):
 +                    raise Fail('selection_changed')
 +                import smartoutfit
@@ -89,6 +111,27 @@ index e6c47ba..f3f010a 100644
 +                if not slot:
 +                    raise Fail('bad_slot')
 +                try:
++                    if path.endswith('/verify'):
++                        import outfiteditor
++                        with LOCK:
++                            if JOB['status'] == 'running':
++                                raise Fail('busy')
++                            if body.get('selectionId') != STATE.get('selectionId'):
++                                raise Fail('selection_changed')
++                            if STATE.get('localEdit'):
++                                output = Path(STATE['session']) / 'edited' / slot['inner']
++                            else:
++                                output = Path(STATE['session']) / 'mod' / Path(slot['dir']).name / slot['inner']
++                            if not slot.get('modified') or not output.is_file():
++                                raise Fail('outfit_not_saved', 'No edited save file exists yet')
++                            data = output.read_bytes()
++                        validate_recovery(data)
++                        target = body.get('target')
++                        ks, label, flag = outfiteditor._target(target)
++                        actual = outfiteditor.export(data, body.get('who'), body.get('slot'))
++                        if actual['kits'] != [[outfiteditor._hex(g), outfiteditor._hex(st)] for g, st in ks] or actual['label'] != outfiteditor._hex(label) or actual['flag'] != flag:
++                            raise Fail('outfit_not_saved', 'Saved slot does not match requested outfit')
++                        return self._send(200, {'saved': True, 'pieces': len(ks), 'local': bool(STATE.get('localEdit')), 'sha256': hashlib.sha256(data).hexdigest()})
 +                    if path.endswith('/search'):
 +                        result = smartoutfit.search(slot_bytes(slot), body.get('who'), body.get('query', ''),
 +                            body.get('rareOnly', False), body.get('level', 'Extreme'), body.get('slot'),
@@ -109,7 +152,7 @@ index e6c47ba..f3f010a 100644
                  import outfiteditor
                  import featurelib as _fl
 diff --git a/ui/app.js b/ui/app.js
-index 22bc47b..88be61c 100644
+index 22bc47b..a2de7c4 100644
 --- a/ui/app.js
 +++ b/ui/app.js
 @@ -9115,7 +9115,8 @@
@@ -122,7 +165,7 @@ index 22bc47b..88be61c 100644
        + (sub === 'editor' ? '' : wd3Who(s, who))
        + `<div class="wd3-sum-warn" id="wd3-sum-warn" aria-live="polite">${wdSummary(s, true)}</div>`
        + `<div class="wd-stage" id="wd-stage" role="tabpanel" aria-labelledby="wd-tab-${sub}">${stage}</div>`
-@@ -33124,6 +33125,46 @@
+@@ -33124,6 +33125,74 @@
      if (a.startsWith('bs-')) { onBody3d(a, b); return; }    // Body sliders' approximate 3D preview (GitHub #465)
      if (a.startsWith('cl-')) { onCharLooks(a, b); return; }
      if (a.startsWith('nd-')) { onNpcDress(a, b); return; }   // 1.60.0 (npcdress): Wear it now over an NPC look   // Character looks (charlooks.py)
@@ -144,6 +187,7 @@ index 22bc47b..88be61c 100644
 +        load: async () => { await oeLoad(file); Promise.resolve(m3dLoad()).catch(()=>{}); },
 +        character: cFor, slots: currentSlots,
 +        before: (who,slot) => {const c=cFor(who); return c?.slots?.find(x=>x.slot===slot)?.kits || [];},
++        exportSaved: () => localFileAction('local-export'),
 +        pic: (who,id) => /^[0-9a-f]{8}$/i.test(id) ? w3ePic(who,id,'sos-image') : '',
 +        api: (path,body) => api(path,{...body,file,selectionId:selection}),
 +        stage: async (who,slot,target,allowUntested,manual) => {
@@ -160,8 +204,35 @@ index 22bc47b..88be61c 100644
 +          if(allowUntested)oeDraft(file,who).allowUntested=true;
 +          S.wd.who=who;
 +          wdRender(true);
-+          if(manual) await oeOpen(file,who,slot);
-+          else saveSlot(file);
++          if(manual) { await oeOpen(file,who,slot); return null; }
++          // Do not dismiss the studio until the exact write has completed and been read back
++          // from the actual edited file. The original save engine owns the transaction.
++          const oldJob = S.state?.job?.id || 0;
++          const started = saveSlot(file);
++          if(!started) throw new Error([S.localError?.code || 'Save not started', S.localError?.detail || (S.saveAsk ? 'Review the pending save confirmation in the main editor.' : '')].filter(Boolean).join(': '));
++          const deadline = Date.now()+180000;
++          let jobId;
++          while(Date.now()<deadline){
++            if(context()!==start) throw new Error('Save selection changed.');
++            const state = await api('/api/state');
++            const j=state.job||{};
++            if(j.id>oldJob && j.kind==='patch'){
++              jobId ||= j.id;
++              if(j.id!==jobId) throw new Error('Another save operation started.');
++              if(j.status==='error'||j.status==='cancelled') throw new Error([j.error?.code||j.status,j.error?.detail].filter(Boolean).join(': '));
++              if(j.status==='done'){
++                onState(state);
++                const out=await api('/api/smart-outfit/verify',{file,selectionId:selection,who,slot,target});
++                if(!out?.saved)throw new Error('Outfit has not been verified in the saved file.');
++                return out;
++              }
++            }
++            if(!jobId && S.localError) throw new Error([S.localError.code,S.localError.detail].filter(Boolean).join(': '));
++            if(!jobId && S.saveAsk) throw new Error('Review the pending save confirmation in the main editor.');
++            if(!jobId && !S.saving && Date.now()>deadline-170000) throw new Error('Save did not start. Check the main editor.');
++            await new Promise(r=>setTimeout(r,650));
++          }
++          throw new Error('Save confirmation timed out. Check the main editor before retrying.');
 +        }
 +      }, b);
 +      return;
