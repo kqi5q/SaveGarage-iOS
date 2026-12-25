@@ -152,91 +152,50 @@ index e6c47ba..e42f5e5 100644
                  import outfiteditor
                  import featurelib as _fl
 diff --git a/ui/app.js b/ui/app.js
-index 22bc47b..a2de7c4 100644
+index 22bc47b..155677a 100644
 --- a/ui/app.js
 +++ b/ui/app.js
-@@ -9115,7 +9115,8 @@
-       : sub === 'tools' ? wdToolsStage(s, who)
-       : sub === 'barber' ? `${clPromo(s, who, 'barber')}<div class="wd-barber">${wdBarberStage(s, who)}</div><div class="wd-eyes">${wdEyesStage(s, who)}</div><div class="cl-stage">${wdCharLooksStage(s, who)}</div>`
-       : wdClothingStage(s, gunsHere);
--    return head + wdExpPanel() + `<h3 class="wd3-step-h wd3-what-h">What do you want to do?</h3>` + wdSubTabs(s, gunsHere, sub)
-+    const smartEntry = `<button type="button" class="sos-entry" data-act="smart-outfit-open"><span><b>Smart Outfit Studio</b><small>${esc(document.documentElement.lang === 'ar' ? 'ولّد أطقمًا من الوصف · معاينة وتوافق' : 'Generate outfits from a description · preview and compatibility')}</small></span>${ic('sparkles')}</button>`;
-+    return head + smartEntry + wdExpPanel() + `<h3 class="wd3-step-h wd3-what-h">What do you want to do?</h3>` + wdSubTabs(s, gunsHere, sub)
-       + (sub === 'editor' ? '' : wd3Who(s, who))
-       + `<div class="wd3-sum-warn" id="wd3-sum-warn" aria-live="polite">${wdSummary(s, true)}</div>`
-       + `<div class="wd-stage" id="wd-stage" role="tabpanel" aria-labelledby="wd-tab-${sub}">${stage}</div>`
-@@ -33124,6 +33125,74 @@
-     if (a.startsWith('bs-')) { onBody3d(a, b); return; }    // Body sliders' approximate 3D preview (GitHub #465)
-     if (a.startsWith('cl-')) { onCharLooks(a, b); return; }
-     if (a.startsWith('nd-')) { onNpcDress(a, b); return; }   // 1.60.0 (npcdress): Wear it now over an NPC look   // Character looks (charlooks.py)
-+    if (a === 'smart-outfit-open') {
-+      const s = slotOf(S.slot);
-+      if (!s || !window.SGSmartOutfit) return;
-+      const file = s.file, selection = S.state?.selectionId, context = () => JSON.stringify([S.state?.selectionId, slotOf(S.slot)?.file]);
-+      const start = context();
-+      const cFor = who => oeChar(file, who);
-+      const currentSlots = who => {
-+        const c = cFor(who);
-+        if (!c || c.problem) return [];
-+        return c.slots.filter(x => x.listed !== false && !x.unknown && x.slot !== c.current?.slot
-+          && !oeStaged(file, who, x.slot)).map(x => ({slot:x.slot, number:c.slots.indexOf(x)+1,
-+          empty:oeFree(file,who,c,x), name:oeSlotLabel(c,x,file,who).name || ''}));
-+      };
-+      window.SGSmartOutfit.open({
-+        lang: () => document.documentElement.lang || 'en', context, who: () => S.wd.who,
-+        load: async () => { await oeLoad(file); Promise.resolve(m3dLoad()).catch(()=>{}); },
-+        character: cFor, slots: currentSlots,
-+        before: (who,slot) => {const c=cFor(who); return c?.slots?.find(x=>x.slot===slot)?.kits || [];},
-+        exportSaved: () => localFileAction('local-export'),
-+        pic: (who,id) => /^[0-9a-f]{8}$/i.test(id) ? w3ePic(who,id,'sos-image') : '',
-+        api: (path,body) => api(path,{...body,file,selectionId:selection}),
-+        stage: async (who,slot,target,allowUntested,manual) => {
-+          if(context()!==start||S.state?.selectionId!==selection||running()||!currentSlots(who).some(x=>x.slot===slot))
-+            throw new Error('Save selection changed, slot unavailable, or another job is running.');
-+          // Use the original outfit draft and original save transaction. Do not relax slot-clash checks.
-+          // The original SARC is retained and the existing editor provides undo; store the previous target in the Studio too.
-+          const old=oeNow(file,who,cFor(who),slot);
-+          try {
-+            const k='sg-smart-outfit-backups-v1', v=JSON.parse(localStorage.getItem(k)||'[]');
-+            if(old?.kits?.length) {v.unshift({format:'save-garage-smart-outfit',version:1,character:who,title:'Before '+slot+' '+new Date().toISOString(),target:old,allowUntested:!!draftOf(file).outfitEditor?.[who]?.allowUntested});localStorage.setItem(k,JSON.stringify(v.slice(0,80)));}
-+          } catch { /* Native original save backup is retained even if localStorage is unavailable. */ }
-+          oeSet(file,who,slot,target);
-+          if(allowUntested)oeDraft(file,who).allowUntested=true;
-+          S.wd.who=who;
-+          wdRender(true);
-+          if(manual) { await oeOpen(file,who,slot); return null; }
-+          // Do not dismiss the studio until the exact write has completed and been read back
-+          // from the actual edited file. The original save engine owns the transaction.
-+          const oldJob = S.state?.job?.id || 0;
-+          const started = saveSlot(file);
-+          if(!started) throw new Error([S.localError?.code || 'Save not started', S.localError?.detail || (S.saveAsk ? 'Review the pending save confirmation in the main editor.' : '')].filter(Boolean).join(': '));
-+          const deadline = Date.now()+180000;
-+          let jobId;
-+          while(Date.now()<deadline){
-+            if(context()!==start) throw new Error('Save selection changed.');
-+            const state = await api('/api/state');
-+            const j=state.job||{};
-+            if(j.id>oldJob && j.kind==='patch'){
-+              jobId ||= j.id;
-+              if(j.id!==jobId) throw new Error('Another save operation started.');
-+              if(j.status==='error'||j.status==='cancelled') throw new Error([j.error?.code||j.status,j.error?.detail].filter(Boolean).join(': '));
-+              if(j.status==='done'){
-+                onState(state);
-+                const out=await api('/api/smart-outfit/verify',{file,selectionId:selection,who,slot,target});
-+                if(!out?.saved)throw new Error('Outfit has not been verified in the saved file.');
-+                return out;
-+              }
-+            }
-+            if(!jobId && S.localError) throw new Error([S.localError.code,S.localError.detail].filter(Boolean).join(': '));
-+            if(!jobId && S.saveAsk) throw new Error('Review the pending save confirmation in the main editor.');
-+            if(!jobId && !S.saving && Date.now()>deadline-170000) throw new Error('Save did not start. Check the main editor.');
-+            await new Promise(r=>setTimeout(r,650));
+@@ -7223,6 +7223,43 @@
+           if ('allowUntested' in opts) { if (opts.allowUntested) d.allowUntested = true; else delete d.allowUntested; }
+           if ('acknowledgeUnverified' in opts) d.acknowledgeUnverified = !!opts.acknowledgeUnverified; }
+         oeSet(f, who, slot, target); wdRender(false); },
++      // Smart Outfit only reads/validates candidate outfits here; the modern Wardrobe owns its unsaved draft.
++      // A suitable spare slot is used solely for the engine's in-memory round-trip check. Write chooses the actual slot.
++      smartOutfit: (bridge, from) => {
++        const f = file(), selection = S.state?.selectionId;
++        const context = () => JSON.stringify([S.state?.selectionId, file(), bridge.alive()]);
++        const start = context();
++        if (!f || !window.SGSmartOutfit || running() || !bridge.alive()) return;
++        const cFor = who => oeChar(f, who);
++        const slots = who => {
++          const c = cFor(who);
++          if (!c || c.problem) return [];
++          return c.slots.filter(x => x.listed !== false && !x.unknown && x.slot !== c.current?.slot
++            && !oeStaged(f, who, x.slot)).map(x => ({slot:x.slot, number:c.slots.indexOf(x)+1,
++            empty:oeFree(f,who,c,x), name:oeSlotLabel(c,x,f,who).name || ''}));
++        };
++        return window.SGSmartOutfit.open({
++          wardrobe:true, lang: () => document.documentElement.lang || 'en', context, who:bridge.who,
++          load: async () => { await oeLoad(f); }, character:cFor, slots,
++          before: who => bridge.before(who), pinned: who => bridge.pinned(who),
++          pic: (who,id) => /^[0-9a-f]{8}$/i.test(id) ? w3ePic(who,id,'sos-image') : '',
++          api: (path,body) => { if(context()!==start || running()) throw Error('Save selection changed or a write is running.'); return api(path,{...body,file:f,selectionId:selection}); },
++          notify: msg => toast(msg,'error'),
++          preview: async (who,slot,fit) => {
++            if(context()!==start || running() || !slots(who).some(x=>x.slot===slot)) throw Error('Save selection changed.');
++            await bridge.preview(who,fit,async()=>{
++              if(context()!==start || running() || !slots(who).some(x=>x.slot===slot)) throw Error('Save selection changed.');
++              await bridge.wear(who,fit.target,fit.allowUntested,fit.locks);
++            });
++          },
++          stage: async (who,slot,target,allowUntested,manual,locks) => {
++            if(context()!==start || running() || !slots(who).some(x=>x.slot===slot))
++              throw Error('Save selection changed or validation slot unavailable.');
++            // No oeSet, saveSlot, /api/patch or NPC auto-equip: only the visible Wardrobe draft changes.
++            await bridge.wear(who,target,allowUntested,locks);
 +          }
-+          throw new Error('Save confirmation timed out. Check the main editor before retrying.');
-+        }
-+      }, b);
-+      return;
-+    }
-     if (a.startsWith('wd-')) {                  // Wardrobe and gear
-       const s = slotOf(S.slot), W = S.wd, d = draftOf(S.slot);
-       if (!s || !WDX) return;
++        }, from);
++      },
+       lastCheck: () => OE.check[file()] || null,
+       // the save's outfit slots for Write to save (after outfitEditor()): number as the Outfit editor counts them, the
+       // name the game shows, whether it holds an outfit, is free for a new one, is changed in the edits, or Saved outfits

@@ -10,7 +10,15 @@
   const exportOf = (who, v, title) => ({format:'save-garage-smart-outfit', version:1, character:who, title:String(title||'Outfit').slice(0,100), target:v.target, allowUntested:!!v.allowUntested});
   const valid = x => x && x.format === 'save-garage-smart-outfit' && x.version === 1 && ['jason','lucia'].includes(x.character) && isTarget(x.target) && typeof x.allowUntested === 'boolean';
   const colors = {black:[24,25,28],white:[235,232,225],gray:[127,130,133],green:[62,95,55],blue:[39,78,144],red:[175,40,41],brown:[100,65,40],beige:[205,184,148],pink:[220,130,174],purple:[105,65,141],yellow:[228,194,43],orange:[222,114,40]};
-  let active;
+  let active, cached = null;
+  const THEMES = [
+    ['Bank heist','سرقة بنك','Black bank heist outfit tactical vest black mask gloves goggles black cargo pants combat boots'],
+    ['Black Ops','عمليات خاصة','Black military tactical outfit with helmet armour mask gloves goggles backpack and duty belt'],
+    ['Street gang','عصابات','Black street gang outfit streetwear layered hoodie cargo pants sneakers cap chain'],
+    ['Luxury','فخم','Luxury formal outfit with white shirt black pants black shoes gold watch and glasses'],
+    ['Streetwear','شارع','Urban streetwear with cargo pants sneakers cap and jacket'],
+    ['Cyberpunk','مستقبلي','Black cyberpunk outfit with futuristic mask and glasses']
+  ];
   async function palette(file) {
     if (!file || !file.type.startsWith('image/') || file.size > 15*1024*1024) throw Error('Select an image under 15 MB.');
     const url=URL.createObjectURL(file);
@@ -35,7 +43,11 @@
     const ar=host.lang()==='ar', t=(en,a)=>ar?a:en, roles={helmet:['Helmet','خوذة'],mask:['Mask','ماسك'],glasses:['Glasses','نظارات'],armour:['Armour','درع'],arms:['Arm pads','واقي ذراع'],legs:['Leg pads','واقي ساق'],gloves:['Gloves','قفازات'],belt:['Belt','حزام'],bag:['Bag','حقيبة'],boots:['Shoes','حذاء'],pants:['Bottoms','بنطلون'],top:['Top','قميص'],head:['Headwear','غطاء رأس'],neck:['Neck accessory','إكسسوار رقبة'],watch:['Watch','ساعة'],bracelet:['Bracelet','سوار'],ring:['Ring','خاتم'],ears:['Earrings','حلق'],socks:['Socks','جوارب']};
     const role=x=>roles[x] ? t(...roles[x]) : x;
     const last=read(LAST,{});
+    const remembered=cached?.context===host.context() && cached.who===host.who() ? cached : null;
     const st={who:host.who(),level:'Extreme',density:100,prompt:typeof last.prompt==='string'?last.prompt:'',slot:'',variants:[],selected:0,locks:new Set(),busy:false,saved:null,err:'',history:[],seed:0,photo:'',imageColor:'',expand:false,compare:false,ack:false,overwrite:false,q:'',showFav:false,share:'',favorites:read(KEY,[]),backups:read(BACKUPS,[]),showBackups:false,catalogQuery:'',catalogRare:true,catalogResults:[],catalogOpen:false};
+    if(remembered) Object.assign(st,{prompt:remembered.prompt,level:remembered.level,density:remembered.density,variants:remembered.variants,selected:remembered.selected,seed:remembered.seed,locks:new Set(remembered.locks),ack:remembered.ack});
+    const initialPins=()=>{for(const k of host.pinned?.(st.who)||[]) st.locks.add(k[0]);};
+    const remember=()=>{cached={context:host.context(),who:st.who,prompt:st.prompt,level:st.level,density:st.density,variants:st.variants,selected:st.selected,seed:st.seed,locks:[...st.locks],ack:st.ack};};
     if(!Array.isArray(st.favorites)) st.favorites=[];
     if(!Array.isArray(st.backups)) st.backups=[];
     const dlg=document.createElement('dialog'); dlg.className='sos-dialog'; dlg.dir=ar?'rtl':'ltr'; dlg.setAttribute('aria-label','Smart Outfit Studio');
@@ -43,6 +55,7 @@
     const saveContext=host.context();
     const contextOK=()=>host.context()===saveContext;
     const current=()=>st.variants[st.selected];
+    const caution=v=>!!(v&&(v.target.allowUnwritten||v.warnings?.length||v.pieces?.some(x=>x.maskMayDisappear||x.armourMayRevert||!x.color||x.warnings?.length)));
     const snapshot=()=>{st.history.push({variants:st.variants,selected:st.selected,locks:[...st.locks]});if(st.history.length>30)st.history.shift();};
     const char=()=>host.character(st.who);
     const slots=()=>host.slots(st.who);
@@ -58,14 +71,15 @@
         <label>${t('Modification level','مستوى التعديل')}<select data-sos-field="level">${['Normal','Rare','Modded','Extreme'].map(x=>`<option ${st.level===x?'selected':''}>${x}</option>`).join('')}</select></label></div>
         <p class="sos-note">${t('Extreme fills compatible slots, but never forces a known collision. Some combinations may disappear in game.','Extreme يملأ الطبقات المتوافقة دون فرض تعارض معروف. بعض التركيبات قد تختفي داخل اللعبة.')}</p>
         <label>${t('Describe the look (Arabic or English)','اكتب الوصف بالعربي أو الإنجليزي')}<textarea data-sos-field="prompt" maxlength="1200" rows="4" placeholder="${e(t('Black military outfit with helmet, armour and mask','طقم عسكري أسود مع درع وخوذة وماسك'))}">${e(st.prompt)}</textarea></label>
-        <div class="sos-chips">${[['Black Ops','Black military tactical outfit with helmet armour mask gloves goggles backpack and duty belt'],['Streetwear','Black streetwear with cargo pants and sneakers'],['Luxury','White and black luxury outfit with jewellery watch and glasses'],['Cyberpunk','Black cyberpunk outfit with neon mask and futuristic glasses']].map(([n,p])=>`<button type="button" data-sos="preset" data-value="${e(p)}">${e(n)}</button>`).join('')}</div>
+        <h4>${t('Ready-made outfit themes','أطقم جاهزة حسب الجو')}</h4>
+        <div class="sos-chips">${THEMES.map(([en,ar,p])=>`<button type="button" data-sos="preset" data-value="${e(p)}">${e(t(en,ar))}</button>`).join('')}</div>
+        <p class="sos-note">${t('Tap a theme to generate five matching outfits, or write your own description.','اضغط على الجو المطلوب لتوليد خمسة أطقم منسقة أو اكتب وصفك الخاص.')}</p>
         <label>${t('Accessory density','كثافة الإكسسوارات')} <output>${st.density}%</output><input type="range" data-sos-field="density" min="0" max="100" value="${st.density}"></label>
         <details><summary>${t('Reference photo (local colour matching)','صورة مرجعية (مطابقة الألوان محليًا)')}</summary><label class="sos-note">${t('Extracts approximate palette; describe the garment type in the prompt. It does not identify clothing or upload the image.','يستخرج لونًا تقريبيًا فقط. صف نوع الملابس بالنص، الصورة لا تُرفع ولا يتعرف النظام على نوع كل قطعة.') }<input type="file" accept="image/*" data-sos-file="image"></label>
         ${st.photo?`<div class="sos-reference"><img src="${e(st.photo)}" alt="Reference photo"><label>${t('Palette','اللون')}<select data-sos-field="imageColor">${Object.keys(colors).map(c=>`<option ${c===st.imageColor?'selected':''}>${c}</option>`).join('')}</select></label>${btn('removePhoto',t('Remove','إزالة'))}</div>`:''}</details>
-        <label>${t('Save outfit slot','خانة الطقم') }<select data-sos-field="slot">${available.map(x=>`<option value="${e(x.slot)}" ${st.slot===x.slot?'selected':''}>${e('#'+x.number+' · '+(x.empty?t('Empty','فارغة'):x.name||t('Occupied','مستخدمة')))}</option>`).join('')}</select></label>
-        ${available.find(x=>x.slot===st.slot&&!x.empty)?`<label class="sos-check"><input type="checkbox" data-sos-field="overwrite" ${st.overwrite?'checked':''}> ${t('Replace this occupied slot','استبدال الخانة المستخدمة')}</label>`:''}
-        ${v&&(v.target.allowUnwritten||v.warnings?.length)?`<label class="sos-check"><input type="checkbox" data-sos-field="ack" ${st.ack?'checked':''}> ${t('I understand experimental parts may not show in game','أفهم أن القطع التجريبية قد لا تظهر داخل اللعبة')}</label>`:''}
-        <div class="sos-actions">${btn('generate',st.busy?t('Checking…','يتحقق…'):t('Generate 5 outfits','ولّد ٥ أطقم'),`class="sos-primary" ${st.busy||!st.slot?'disabled':''}`)}${btn('undo',t('Undo','تراجع'),st.history.length&&!st.busy?'':'disabled')}</div>
+        <p class="sos-note">${t('Preview only. Choose the actual outfit slot later with Write in the wardrobe.','المعاينة فقط. اختر خانة الحفظ لاحقًا من زر Write داخل محرر الملابس.')}</p>
+        ${caution(v)?`<label class="sos-check"><input type="checkbox" data-sos-field="ack" ${st.ack?'checked':''}> ${t('I understand colours and experimental pieces may differ in game','أفهم أن الألوان والقطع التجريبية قد تختلف داخل اللعبة')}</label>`:''}
+        <div class="sos-actions">${btn('generate',st.busy?t('Checking…','يتحقق…'):(v?t('Refresh 5 outfits','أعد تنسيق ٥ أطقم'):t('Generate 5 outfits','ولّد ٥ أطقم')),`class="sos-primary" ${st.busy||!st.slot?'disabled':''}`)}${btn('undo',t('Undo','تراجع'),st.history.length&&!st.busy?'':'disabled')}</div>
         <div class="sos-actions">${btn('favorites',t('Favorites','المفضلة'))}${btn('backups',t('Backups','النسخ الاحتياطية'))}<label class="sos-import">${t('Import outfit','استيراد طقم')}<input type="file" accept=".json,application/json" data-sos-file="outfit"></label></div>
         ${st.showFav?`<div class="sos-fav"><h4>${t('Saved looks','أطقم محفوظة')}</h4>${st.favorites.map((x,i)=>valid(x)&&x.character===st.who?`<div>${btn('loadFav',x.title,`data-i="${i}"`)}${btn('delFav','×',`data-i="${i}" aria-label="Remove favorite"`)}</div>`:'').join('')||e(t('No saved looks here yet.','لا توجد أطقم محفوظة لهذه الشخصية.'))}</div>`:''}
         ${st.showBackups?`<div class="sos-fav"><h4>${t('Previous outfit records','سجلات الأطقم السابقة')}</h4><p class="sos-note">${t('Recover a previous outfit into an available slot. Original full saves are managed in Save Garage history.','استرجع طقمًا سابقًا إلى خانة متاحة. التخزينات الأصلية الكاملة في سجل Save Garage.')}</p>${st.backups.map((x,i)=>valid(x)&&x.character===st.who?btn('loadBackup',x.title,`data-i="${i}"`):'').join('')||e(t('No prior outfit backups.','لا توجد نسخ أطقم سابقة.'))}</div>`:''}
@@ -74,13 +88,15 @@
         ${st.err?`<p class="sos-error" role="alert">${e(st.err)}</p>`:''}
         ${st.busy?`<p role="status">${t('Checking real garment hashes and save round-trip…','جاري فحص المعرفات وسلامة إعادة فتح التخزينة…')}</p>`:''}
         <div class="sos-variants">${st.variants.map((a,i)=>btn('variant',`${i+1} · ${a.pieces.length} ${t('pieces','قطعة')}`,`data-i="${i}" aria-pressed="${i===st.selected}" ${st.busy?'disabled':''}`)).join('')}</div>
-        ${st.compare?`<div class="sos-before"><h4>${t('Before · slot contents','قبل · محتويات الخانة')}</h4><div class="sos-mosaic">${orig.slice(0,20).map(x=>host.pic(st.who,x.id)).join('')||e(t('Empty','فارغة'))}</div></div>`:''}
+        ${st.compare?`<div class="sos-before"><h4>${t('Before · your current outfit','قبل · اللبسة الحالية')}</h4><div class="sos-mosaic">${orig.slice(0,60).map(x=>host.pic(st.who,x.id)).join('')||e(t('Empty','فارغة'))}</div><h4>${t('After · selected outfit','بعد · الطقم المختار')}</h4><div class="sos-mosaic">${p.map(x=>host.pic(st.who,x.id)).join('')||e(t('No selection','لا يوجد اختيار'))}</div></div>`:''}
+        ${v&&st.variants.length>1?`<div class="sos-actions">${btn('next',t('Try another outfit','جرّب طقمًا آخر'),st.busy?'disabled':'')}${btn('preview',t('3D preview','معاينة 3D'),st.busy?'disabled':'')}</div>`:''}
+        ${v&&p.some(x=>x.armourMayRevert||x.maskMayDisappear||!x.color||x.warnings?.length)?`<p class="sos-risk" role="note">${t('Some colours or pieces may differ in game. Review warnings before wearing.','قد تختلف بعض الألوان والقطع داخل اللعبة. راجع التنبيهات قبل تركيب الطقم.')}</p>`:''}
         ${v?`<div class="sos-meta"><b>${p.length} / 60</b> ${t('pieces in editor record','قطعة في سجل المحرر')} · ${new Set(p.map(x=>x.slot).filter(Boolean)).size} ${t('identified layer slots','طبقة معروفة')} · ${v.verifiedRoundTrip?t('Save round-trip passed','نجح فحص التخزينة'):t('Needs verification','يحتاج التحقق')}</div>
          <div class="sos-actions">${btn('favorite',t('Save favorite','حفظ في المفضلة'))}${btn('export',t('Export / copy','تصدير / نسخ'))}</div>
          <label>${t('Search in outfit · name / colour / hash','بحث في الطقم · اسم / لون / كود')}<input type="search" data-sos-field="q" value="${e(st.q)}"></label>
          <div class="sos-pieces">${filtered.map(x=>`<article class="sos-piece"><div class="sos-thumb">${host.pic(st.who,x.id)}</div><div><b data-no-i18n>${e(x.name)}</b><small>${e(role(x.role))} · <code>${e(x.id)}</code> · ${e(x.color||t('unknown colour','لون غير مؤكد'))}</small><small>${e(x.slotName||t('Costume layer / unknown slot','طبقة زي / خانة غير معروفة'))}</small>${/^#[0-9a-f]{6}$/i.test(x.swatch||'')?`<span class="sos-color" style="background:${e(x.swatch)}" title="${e(x.swatch)}"></span>`:''}
           ${x.armourMayRevert?`<span class="sos-risk">${t('Armour may use the active vest colour in game','قد يستخدم الدرع لون السترة النشطة داخل اللعبة')}</span>`:''}${x.maskMayDisappear?`<span class="sos-risk">${t('Mask may disappear in game','قد يختفي الماسك داخل اللعبة')}</span>`:''}${x.warnings?.length?`<span class="sos-risk">${t('Experimental','تجريبي')} · ${e(x.warnings.join(', '))}</span>`:''}<small>${e(x.colorConfidence)}</small></div><div class="sos-piece-actions">${btn('lock',st.locks.has(x.id)?'🔒':'🔓',`data-id="${x.id}" aria-label="${t('Lock piece','تثبيت القطعة')}" aria-pressed="${st.locks.has(x.id)}"`)}${btn('replace',t('Swap','بدّل'),`data-id="${x.id}" ${st.busy?'disabled':''}`)}${btn('remove','−',`data-id="${x.id}" ${st.busy?'disabled':''} aria-label="Remove piece"`)}</div></article>`).join('')}</div>
-         <details open class="sos-warnings"><summary>${t('Compatibility and alternatives','التوافق والبدائل')} · ${v.omissions?.length||0}</summary><p>${t('A checked write is not proof the look renders inside GTA VI. Colour names are catalogue metadata, not measured console pixels.','نجاح الحفظ لا يعني أن الطقم يظهر كاملًا داخل اللعبة. الألوان أسماء من الكتالوج وليست تأكيدًا من PS5.')}</p>${(v.omissions||[]).map(o=>`<p><b>${e(role(o.role))}:</b> ${e(o.reason)} ${o.alternatives?.length?`<code>${e(o.alternatives.join(', '))}</code>`:''}</p>`).join('')}</details>`:!st.busy?`<div class="sos-empty"><strong>✦</strong><p>${t('Generate a look or import a saved outfit.','ولّد طقم أو استورد طقم محفوظ.')}</p></div>`:''}
+         <details open class="sos-warnings"><summary>${t('Missing pieces, compatibility and alternatives','القطع الناقصة والتوافق والبدائل')} · ${v.omissions?.length||0}</summary><p>${t('A checked write is not proof the look renders inside GTA VI. Colour names are catalogue metadata, not measured console pixels.','نجاح الحفظ لا يعني أن الطقم يظهر كاملًا داخل اللعبة. الألوان أسماء من الكتالوج وليست تأكيدًا من PS5.')}</p>${(v.omissions||[]).map(o=>`<p><b>${e(role(o.role))}:</b> ${e(o.reason)} ${o.alternatives?.length?`<code>${e(o.alternatives.join(', '))}</code>`:''}</p>`).join('')}</details>`:!st.busy?`<div class="sos-empty"><strong>✦</strong><p>${t('Generate a look or import a saved outfit.','ولّد طقم أو استورد طقم محفوظ.')}</p></div>`:''}
         ${st.share?`<label>${t('Outfit JSON (copy or download)','كود الطقم (انسخ أو حمّل)')}<textarea readonly rows="5" data-sos-share>${e(st.share)}</textarea></label><div class="sos-actions">${btn('copy',t('Copy','نسخ'))}${btn('download',t('Download JSON','تحميل JSON'))}</div>`:''}
         <details ${st.catalogOpen?'open':''} data-sos-catalog class="sos-catalog"><summary>${t('Find rare and hidden clothing in real catalogue','البحث عن القطع النادرة والمخفية')}</summary>
           <label>${t('Name / role / colour / hash','الاسم / النوع / اللون / الكود')}<input type="search" data-sos-field="catalogQuery" value="${e(st.catalogQuery)}" maxlength="120"></label>
@@ -88,7 +104,7 @@
           ${btn('catalogSearch',t('Search catalogue','بحث في الكتالوج'),st.busy?'disabled':'')}
           <div class="sos-pieces">${st.catalogResults.map(x=>`<article class="sos-piece"><div class="sos-thumb">${host.pic(st.who,x.id)}</div><div><b>${e(x.name)}</b><small>${e(role(x.role))} · ${e(x.id)} · ${e(x.color||'unknown')}</small><small>${e(x.warnings?.join(', ')||'')}</small></div>${btn('catalogAdd',t('Add','إضافة'),`data-id="${x.id}" ${st.busy?'disabled':''}`)}</article>`).join('')}</div></details>
         </section></div></div>
-       <footer class="sos-footer"><div>${st.saved?'<b role="status">'+e(t('Saved and verified in the edited file','تم الحفظ والتحقق من ملف التخزينة'))+'</b><small>'+e(t('Equip the saved outfit from the wardrobe in game.','البس الطقم من خزانة الملابس داخل اللعبة.'))+'</small>':st.err?'<b class="sos-error" role="alert">'+e(st.err)+'</b>':'<b>'+p.length+' '+e(t('pieces selected','قطعة مختارة'))+'</b><small>'+e(t('Original save is retained by Save Garage.','الأصل يبقى محفوظًا في Save Garage.'))+'</small>'}</div><div>${st.saved?(st.saved.local?btn('saveExport',t('Export edited save','تصدير التخزينة المعدلة'),'class="sos-primary"'):'')+btn('close',t('Done','تم')):btn('manual',t('Manual edit','تعديل يدوي'),v&&!st.busy?'':'disabled')+btn('apply',st.busy?t('Working…','جاري العمل…'):t('Save outfit to slot','حفظ الطقم في الخانة'),v&&!st.busy&&st.slot?'class="sos-primary"':'class="sos-primary" disabled')}</div></footer>`;
+       <footer class="sos-footer"><div>${st.err?'<b class="sos-error" role="alert">'+e(st.err)+'</b>':'<b>'+p.length+' '+e(t('pieces selected','قطعة مختارة'))+'</b><small>'+e(t('Nothing is saved automatically.','لا يتم الحفظ تلقائيًا.'))+'</small>'}</div><div>${btn('preview',t('3D preview','معاينة 3D'),v&&!st.busy?'':'disabled')}${btn('apply',st.busy?t('Checking…','يتحقق…'):t('Wear outfit','البس الطقم'),v&&!st.busy&&st.slot?'class="sos-primary"':'class="sos-primary" disabled')}</div></footer>`;
       for(const el of dlg.querySelectorAll('select,input,textarea')) if((st.busy||st.saved) && !el.readOnly) el.disabled=true;
     }
     async function request(path,body) {
@@ -102,7 +118,7 @@
       const prev=current();st.err='';st.busy=true;draw();
       try {
         put(LAST,{prompt:st.prompt});
-        const r=await request('/api/smart-outfit/generate',{prompt:st.prompt,level:st.level,density:st.density,imageColor:st.imageColor,seed:++st.seed,replaceId:replacing,locked:locked||prev?.target.kits.filter(k=>st.locks.has(k[0]))||[]});
+        const r=await request('/api/smart-outfit/generate',{prompt:st.prompt,level:st.level,density:st.density,imageColor:st.imageColor,seed:++st.seed,replaceId:replacing,locked:locked||[...new Map([...(host.pinned?.(st.who)||[]),...(prev?.target.kits||[])].filter(k=>st.locks.has(k[0])).map(k=>[k[0],k])).values()]});
         let next=r.variants||[];
         if(replacing && prev) next=next.filter(v=>!v.target.kits.some(k=>k[0]===replacing));
         if(!next.length) throw Error(t('No safe alternative found. Existing pieces were kept.','لم نجد بديلًا متوافقًا؛ لم تتغير القطع.')+' '+(r.failures||[]).map(x=>x.reason).join(', '));
@@ -119,19 +135,25 @@
       try {const v=await request('/api/smart-outfit/inspect',{target:obj.target,allowUntested:obj.allowUntested});snapshot();st.variants=[v];st.selected=0;st.locks.clear();st.q='';st.share='';st.ack=false;}
       catch(err){st.err=String(err.message||err);}finally{st.busy=false;draw();}
     }
-    async function apply(manual) {
+    async function apply(previewOnly=false) {
       const v=current();if(!v||st.busy||!contextOK())return;
-      const sl=slots().find(x=>x.slot===st.slot);if(!sl)return fatal(t('Slot no longer available.','الخانة غير متاحة.'));
-      if(!sl.empty&&!st.overwrite)return fatal(t('Confirm replacement using the checkbox above.','فعّل تأكيد الاستبدال في الخيارات أعلاه.'));
-      if((v.target.allowUnwritten||v.warnings?.length)&&!st.ack)return fatal(t('Confirm the experimental warning above.','فعّل تأكيد التنبيه التجريبي في الخيارات أعلاه.'));
+      if(!slots().some(x=>x.slot===st.slot))return fatal(t('No validation slot available.','لا توجد خانة متاحة لفحص الطقم.'));
+      const needsAck=caution(v);
+      if(!previewOnly&&needsAck&&!st.ack)return fatal(t('Confirm the experimental warning above.','فعّل تأكيد التنبيه التجريبي في الخيارات أعلاه.'));
       st.busy=true;st.err='';draw();
       try{
         const got=await request('/api/smart-outfit/inspect',{target:v.target,allowUntested:!!v.allowUntested});
-        const result=await host.stage(st.who,st.slot,got.target,!!got.allowUntested,manual);
-        if(manual){dlg.close();return;}
-        if(!result?.saved)throw Error(t('Save was not confirmed','لم يتم تأكيد الحفظ'));
-        st.saved=result;st.busy=false;draw();
-      }catch(err){fatal(err.message||err);}
+        remember();
+        if(previewOnly){
+          const preview={target:got.target,allowUntested:!!got.allowUntested,locks:[...st.locks],canWear:!needsAck||st.ack};
+          // The actual 3D wardrobe stage shows the candidate temporarily, not the editable draft.
+          dlg.close();
+          await host.preview(st.who,st.slot,preview);
+          return;
+        }
+        await host.stage(st.who,st.slot,got.target,!!got.allowUntested,true,[...st.locks]);
+        dlg.close();
+      }catch(err){if(dlg.isConnected)fatal(err.message||err);else host.notify?.(String(err.message||err));}
     }
     dlg.addEventListener('click',async ev=>{
       const b=ev.target.closest('[data-sos]');if(!b)return;const a=b.dataset.sos,id=b.dataset.id,i=Number(b.dataset.i),v=current();
@@ -154,9 +176,9 @@
         try{const next=await request('/api/smart-outfit/inspect',{target,allowUntested:st.level==='Extreme'||!!v?.allowUntested});snapshot();st.variants=[next];st.selected=0;st.ack=false;}
         catch(err){st.err=String(err.message||err)+' · '+t('No piece removed; replace manually or select a different layer.','لم نحذف أي قطعة؛ بدّل القطعة يدويًا أو اختر طبقة أخرى.');}finally{st.busy=false;draw();}return;
       }
-      if(a==='apply'||a==='manual')return apply(a==='manual');
-      if(a==='preset'){st.prompt=b.dataset.value;draw();return;}
-      if(a==='variant'){st.selected=i;st.locks.clear();st.share='';st.ack=false;draw();return;}
+      if(a==='apply'||a==='preview')return apply(a==='preview');
+      if(a==='preset'){st.prompt=b.dataset.value;return generate();}
+      if(a==='variant'||a==='next'){snapshot();st.selected=a==='next'?(st.selected+1)%st.variants.length:i;const ids=new Set(current()?.target.kits.map(k=>k[0])||[]);st.locks=new Set([...st.locks].filter(x=>ids.has(x)));st.share='';st.ack=false;draw();return;}
       if(a==='undo'){const h=st.history.pop();if(h){st.variants=h.variants;st.selected=h.selected;st.locks=new Set(h.locks);st.share='';}draw();return;}
       if(a==='lock'){st.locks.has(id)?st.locks.delete(id):st.locks.add(id);draw();return;}
       if(a==='replace'&&v){if(st.locks.has(id))return fatal(t('Unlock the piece first.','فك تثبيت القطعة أولًا.'));return generate(v.target.kits.filter(k=>k[0]!==id),id);}
@@ -185,7 +207,7 @@
       if(st.busy)return;
       // Text and range changes already update state in input. Do not replace the clicked button during blur.
       if(['prompt','catalogQuery','q','density'].includes(k))return;
-      if(k==='who'){st.who=ev.target.value;st.slot='';st.catalogResults=[];st.ack=false;st.overwrite=false;st.variants=[];st.history=[];st.locks.clear();st.share='';}
+      if(k==='who'){st.who=ev.target.value;st.slot='';st.catalogResults=[];st.ack=false;st.overwrite=false;st.variants=[];st.history=[];st.locks.clear();initialPins();st.share='';}
       if(k==='level')st.level=ev.target.value;
       if(k==='slot'){st.slot=ev.target.value;st.err='';st.overwrite=false;}
       if(k==='overwrite')st.overwrite=ev.target.checked;
@@ -198,10 +220,10 @@
     });
     dlg.addEventListener('toggle',ev=>{if(ev.target.matches?.('[data-sos-catalog]'))st.catalogOpen=ev.target.open;},true);
     dlg.addEventListener('cancel',ev=>{if(st.busy)ev.preventDefault();});
-    dlg.addEventListener('close',()=>{if(st.photo)URL.revokeObjectURL(st.photo);active=null;dlg.remove();from?.isConnected&&from.focus({preventScroll:true});});
+    dlg.addEventListener('close',()=>{if(contextOK())remember();if(st.photo)URL.revokeObjectURL(st.photo);active=null;dlg.remove();from?.isConnected&&from.focus({preventScroll:true});});
     active=dlg;document.body.append(dlg);dlg.showModal();draw();
     st.busy=true;draw();
-    try{await host.load();ensureSlot();if(!contextOK())throw Error('Save selection changed');if(!st.slot)st.err=t('No writable outfit slot for this character.','لا توجد خانة طقم قابلة للتعديل.');}
+    try{await host.load();if(!remembered)initialPins();ensureSlot();if(!contextOK())throw Error('Save selection changed');if(!st.slot)st.err=t('No writable outfit slot for this character.','لا توجد خانة طقم قابلة للتعديل.');}
     catch(err){st.err=String(err.message||err);}finally{st.busy=false;draw();}
   }
   window.SGSmartOutfit={open, valid, exportOf};

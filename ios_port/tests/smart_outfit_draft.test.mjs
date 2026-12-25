@@ -1,0 +1,20 @@
+// Real Wardrobe store/builder: preview and explicit wear touch no save adapter.
+import assert from 'node:assert/strict';
+import {smartOutfitDraft} from '../../ui/wardrobe/index.js';
+import {create as createStore} from '../../ui/wardrobe/store.js';
+const store=createStore({session:null,initial:{file:'fixture'}});
+const initial={...store.outfit('lucia'),pieces:[{id:'11111111',state:'44e21c90',pinned:false,hidden:false}],slot:'aaaaaaaa'};
+store.commit(initial,{who:'lucia'});
+const other=JSON.stringify(store.outfit('jason'));
+const candidate={kits:[['22222222','44e21c90'],['33333333','026594cd']],label:'cbe62f7c',flag:0,allowUnwritten:true};
+const next=smartOutfitDraft(store.outfit('lucia'),candidate,true,['22222222']);
+assert.deepEqual(store.outfit('lucia'),initial,'draft conversion alone never edits outfit');
+assert.deepEqual(next.pieces,[{id:'22222222',state:'44e21c90',hidden:false,pinned:true},{id:'33333333',state:'026594cd',hidden:false,pinned:false}]);
+assert.equal(next.slot,'aaaaaaaa');assert.equal(next.allowUntested,true);assert.equal(next.allowUnwritten,true);
+store.commit(next,{who:'lucia',label:'Smart outfit'});
+assert.equal(JSON.stringify(store.outfit('jason')),other);
+assert.deepEqual(store.outfit('lucia'),next);assert.equal(store.undo('lucia'),true);assert.deepEqual(store.outfit('lucia'),initial);
+assert.equal(store.redo('lucia'),true);assert.deepEqual(store.outfit('lucia'),next);
+assert.throws(()=>smartOutfitDraft(initial,{...candidate,kits:[candidate.kits[0],candidate.kits[0]]},false));
+assert.throws(()=>smartOutfitDraft(initial,{...candidate,kits:[['fake','44e21c90']]},false));
+console.log('PASS exact draft, pinned states, two characters, manual commit, undo/redo, invalid IDs');

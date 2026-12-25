@@ -47,12 +47,17 @@ ROLES = {
     'socks': ('sock','جوارب'),
 }
 STYLE = {
+    'heist': ('bank heist','heist','robbery','سرقه بنك','سطو','سرقه مصرف'),
+    'gang': ('street gang','gangster','gang','عصابه','عصابات'),
     'tactical': ('military','tactical','swat','police','combat','army','black ops','operator','عسكري','تكتيكي','شرطه','جيش','قتالي'),
     'streetwear': ('streetwear','street','casual','hoodie','ستريت','كاجوال','شارع'),
     'luxury': ('luxury','formal','suit','designer','فخم','رسمي','فاخر'),
     'cyberpunk': ('cyberpunk','futuristic','neon','سايبر','مستقبلي'),
 }
 CORE = ('top','pants','boots')
+HEIST = ('mask','gloves','armour','belt','bag','top','pants','boots','glasses')
+GANG = ('top','pants','boots','head','neck','watch','glasses')
+
 TACTICAL = ('armour','helmet','mask','glasses','gloves','belt','bag','top','pants','boots','arms','legs')
 EXTRAS = ('glasses','gloves','belt','bag','head','neck','watch','bracelet','ring','ears','socks')
 # Upstream documents this exact incorrect label in moddedlooks.py; do not sell it as a black item.
@@ -185,7 +190,7 @@ def generate(b, who, prompt, level='Extreme', density=100, slot=None, locked=(),
         slot=next((s for s in avail if not ev.recs[int(s,16)][0]),avail[0])
     if slot not in avail: raise F.FeatureError('not_offered')
     info=describe(prompt,image_color)
-    styles=info['style']; wanted=list(dict.fromkeys([*info['roles'],*(TACTICAL if styles=='tactical' else CORE),*CORE]))
+    styles=info['style']; wanted=list(dict.fromkeys([*info['roles'],*({'tactical':TACTICAL,'heist':HEIST,'gang':GANG}.get(styles,CORE)),*CORE]))
     extras=[r for r in EXTRAS if r not in wanted]
     extra_count=round(len(extras)*density/100*({'Normal':.35,'Rare':.5,'Modded':.75,'Extreme':1}[level]))
     wanted+=extras[:extra_count]
@@ -224,7 +229,7 @@ def generate(b, who, prompt, level='Extreme', density=100, slot=None, locked=(),
             label_color=_named_color(family[1])
             if label_color and label_color!=target: score-=24
         if styles!='casual' and hits(t,STYLE.get(styles,())): score+=38
-        if styles=='tactical':
+        if styles in ('tactical','heist'):
             if role=='mask' and hits(t,('ski mask','balaclava','respirator')): score+=45
             if role=='glasses' and hits(t,('goggles','sport','tactical','aviator')): score+=24
             if role=='pants' and hits(t,('cargo','tactical','combat')): score+=48
@@ -233,6 +238,22 @@ def generate(b, who, prompt, level='Extreme', density=100, slot=None, locked=(),
             if role=='top' and hits(t,('combat','tactical','swat','military','army','utility')): score+=38
             if role=='bag' and hits(t,('air tank','diving','purse','handbag')): score-=65
             if role=='bag' and hits(t,('backpack','rucksack','tactical bag')): score+=35
+        if styles=='heist':
+            if role=='top' and hits(t,('hoodie','jacket','sweater','utility')): score+=45
+            if role=='mask' and hits(t,('ski mask','balaclava','plain black')): score+=45
+            if role=='head' and hits(t,('beanie','cap')): score+=30
+        if styles=='gang':
+            if role=='top' and hits(t,('hoodie','varsity','street','graphic','oversized')): score+=55
+            if role=='pants' and hits(t,('jeans','cargo','baggy')): score+=46
+            if role=='boots' and hits(t,('sneakers','trainer','high top')): score+=45
+            if role=='neck' and hits(t,('chain','pendant')): score+=40
+        if styles=='luxury':
+            if role=='top' and hits(t,('dress shirt','button','blazer','suit','polo')): score+=48
+            if role=='pants' and hits(t,('dress pants','suit','tailored','slacks')): score+=40
+            if role=='boots' and hits(t,('loafer','derby','oxford','dress shoe')): score+=40
+        if styles=='streetwear':
+            if role=='top' and hits(t,('hoodie','street','graphic','jacket')): score+=38
+            if role=='boots' and hits(t,('sneaker','trainer')): score+=30
         if target and color==target and any(c!=target and hits(norm(label),a) for c,a in COLORS.items()): score-=16
         if styles=='tactical' and role in ('armour','helmet','arms','legs','belt','gloves') and hits(t,STYLE['tactical']): score+=22
         e=items.ITEMS.get(g,{})

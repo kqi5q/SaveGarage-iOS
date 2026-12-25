@@ -18,3 +18,18 @@
 .sos-check{display:flex!important;align-items:flex-start;gap:8px;font-size:.9rem}.sos-check input{width:24px!important;height:24px;padding:0!important;flex:none;accent-color:#63e0d5}
 
 .sos-catalog{margin-top:12px;padding:10px;border:1px solid #657386;border-radius:12px}.sos-catalog summary{cursor:pointer;font-weight:700;padding:6px}
+
+/* Icon-only entry; the ordinary wardrobe header stays the same height. */
+.wdx-shell .wdx-smart:not([hidden]){display:inline-grid;place-items:center;flex:0 0 44px;inline-size:44px;block-size:44px;border-radius:14px;background:#2b2041;color:#d2a4ff;border:1px solid #8f5dca}
+.wdx-smart .icon{inline-size:22px;block-size:22px}
+@media(max-width:379px){html[data-sg-ios-preview] .wdx-shell .wdx-smart:not([hidden]){flex-basis:40px;inline-size:40px}html[data-sg-ios-preview] .wdx-shell[data-wdx-full="true"] .wdx-bar-end .wdx-sb{inline-size:40px}}
+/* Temporary 3D preview is a presentation of the existing viewer, not a second WebGL canvas or a save edit. */
+html .wdx-shell[data-wdx-smart-preview="true"]{grid-template-columns:minmax(0,1fr)!important;grid-template-areas:"bar" "stage"!important;grid-template-rows:auto minmax(0,1fr)!important;min-height:280px;max-width:100%;overflow:hidden}
+html .wdx-shell[data-wdx-smart-preview="true"] > :not(.wdx-smart-previewbar):not(.wdx-stage):not(dialog){display:none!important}
+.wdx-smart-previewbar{grid-area:bar;display:flex;align-items:center;justify-content:center;gap:6px;flex-wrap:wrap;padding:8px;min-width:0;color:#eee;background:#21192b;border:1px solid #8056ac;border-radius:12px}
+.wdx-smart-previewbar strong{font-size:14px;flex:1;min-width:0;text-align:center}
+.wdx-smart-previewbar button{min-height:44px;padding:5px 9px;border:1px solid #8d6cc1;border-radius:9px;color:#fff;background:#32284b;font:inherit;font-size:13px}
+.wdx-smart-previewbar button[data-smart-wear]{background:#8f55bb;font-weight:700}
+.wdx-smart-previewbar button:disabled{opacity:.4}
+.wdx-smart-previewbar small{flex-basis:100%;font-size:12px;text-align:center;overflow-wrap:anywhere}
+html .wdx-shell[data-wdx-smart-preview="true"] .wdx-stage{min-height:0!important;max-height:none!important;grid-area:stage}

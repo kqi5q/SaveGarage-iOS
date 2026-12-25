@@ -20,6 +20,22 @@ class SmartOutfit(unittest.TestCase):
         self.assertEqual((r['style'],r['color'],r['roleColors']['armour']),('tactical','black','white'))
         self.assertEqual(S.describe('black tactical outfit with white pants')['roleColors']['pants'],'white')
         self.assertEqual(S.describe('casual outfit','green')['color'],'green')
+    def test_themes_distinct_and_valid(self):
+        themes=('black bank heist outfit','black street gang outfit','luxury formal white shirt black pants','black cyberpunk outfit')
+        signatures=set()
+        for who in X.WHO:
+            for prompt,style in zip(themes,('heist','gang','luxury','cyberpunk')):
+                with self.subTest(who=who,style=style):
+                    r=S.generate(self.b,who,prompt,'Extreme',density=45)
+                    self.assertEqual(r['intent']['style'],style)
+                    self.assertEqual(len(r['variants']),5)
+                    v=r['variants'][0]
+                    sig=(who,tuple(sorted(tuple(k) for k in v['target']['kits'])))
+                    self.assertNotIn(sig,signatures)
+                    signatures.add(sig)
+                    self.assertEqual(S.inspect(self.b,who,r['slot'],v['target'],v['allowUntested'])['target'],v['target'])
+        self.assertEqual(S.describe('طقم سرقة بنك اسود')['style'],'heist')
+        self.assertEqual(S.describe('طقم عصابات')['style'],'gang')
     def test_tactical_every_character_every_level(self):
         for who in X.WHO:
             for level in S.LEVELS:
@@ -93,9 +109,15 @@ class SmartOutfit(unittest.TestCase):
         root=Path(__file__).resolve().parents[1]
         js=(root/'ui/smart-outfit.js').read_text()
         app=(root/'ui/app.js').read_text()
-        self.assertIn('data-act="smart-outfit-open"',app)
-        self.assertIn('oeSet(file,who,slot,target)',app)
-        self.assertIn('saveSlot(file)',app)
+        wardrobe=(root/'ui/wardrobe/index.js').read_text()
+        self.assertIn('data-wdx-smart',wardrobe)
+        self.assertIn('smartOutfit: (bridge, from)',app)
+        adapter=app.split('smartOutfit: (bridge, from)',1)[1].split('lastCheck:',1)[0]
+        self.assertNotIn('oeSet(',adapter)
+        self.assertNotIn('saveSlot(',adapter)
+        self.assertNotIn('data-act="smart-outfit-open"',app)
+        self.assertIn('ctx.store.commit(next,{who,label:',wardrobe)
+        self.assertIn('ctx.viewer.dress(showing)',wardrobe)
         self.assertIn('/api/smart-outfit/inspect',js)
         self.assertIn('100dvh',(root/'ui/smart-outfit.css').read_text())
         self.assertIn('smart-outfit.js',(root/'ui/index.html').read_text())

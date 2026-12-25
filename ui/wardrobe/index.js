@@ -107,6 +107,7 @@ function shellHtml(who) {
       <div class="wdx-who" role="group" aria-label="Lucia or Jason">${b('lucia')}${b('jason')}</div>
       <button type="button" class="wdx-chars-b" data-wdx-chars aria-haspopup="dialog">${icon('user')}<span class="wdx-chars-bt">Play as another character</span>${exp}</button>
       <span class="wdx-npc-tag" data-wdx-npc-tag hidden>${icon('user')}<span data-wdx-npc-tag-t></span></span>
+      <button type="button" class="wdx-sb wdx-smart" data-wdx-smart aria-label="Smart Outfit Studio" title="Smart Outfit Studio" aria-haspopup="dialog" hidden>${icon('sparkles')}</button>
       <div class="wdx-bar-end">
         <button type="button" class="wdx-quick-on" data-wdx-quick aria-pressed="false" title="No 3D view: faster, like the classic editor">${icon('gauge')}<span>Quick mode</span></button>
         <div class="wdx-hist">
@@ -879,6 +880,101 @@ async function setWho(ctx, who) {
   ctx.browse.refresh();
 }
 
+// Load exact verified hashes/states into the same unsaved store as manual clothing, as one Undo step.
+export function smartOutfitDraft(previous, target, allowUntested, locks = []) {
+  const hex = /^[0-9a-f]{8}$/i;
+  if (!previous || !target || !Array.isArray(target.kits) || !target.kits.length || target.kits.length > 60
+      || !hex.test(target.label || '') || !Number.isInteger(target.flag) || target.flag < 0 || target.flag > 999
+      || target.kits.some(k => !Array.isArray(k) || k.length !== 2 || !k.every(x => typeof x === 'string' && hex.test(x)))
+      || new Set(target.kits.map(k=>k[0])).size !== target.kits.length) throw Error('Invalid verified outfit');
+  const keep = new Set(locks);
+  return {...previous, label:target.label, flag:target.flag, allowUnwritten:!!target.allowUnwritten,
+    allowUntested:!!allowUntested, pieces:target.kits.map(([id,state])=>({id,state,hidden:false,pinned:keep.has(id)}))};
+}
+async function smartPreview(ctx, who, fit, accept, reopen, alive) {
+  const me=current, sh=shell(ctx), stage=ctx.region('stage');
+  if(!me || !sh || !stage || !alive() || me.smartPreview) throw Error('Wardrobe is unavailable');
+  const ar=ctx.host.lang?.()==='ar', t=(en,a)=>ar?a:en;
+  const oldQuick=sh.dataset.wdxQuick==='true', oldFull=me.ui.full;
+  const bar=document.createElement('div');bar.className='wdx-smart-previewbar';bar.setAttribute('role','group');
+  bar.innerHTML=''
+    +`<button type="button" data-smart-back>${t('Back','رجوع')}</button><strong>${t('3D preview only','معاينة 3D فقط')}</strong>`
+    +`<button type="button" data-smart-compare aria-pressed="false" disabled>${t('Before / after','قبل / بعد')}</button>`
+    +`<button type="button" data-smart-wear disabled>${t('Wear outfit','البس الطقم')}</button>`
+    +`<small role="status" data-smart-preview-status>${t('Loading models…','جاري تحميل المجسم…')}</small>`;
+  const status=bar.querySelector('[data-smart-preview-status]');
+  const compare=bar.querySelector('[data-smart-compare]'), wear=bar.querySelector('[data-smart-wear]');
+  me.smartPreview={bar};sh.dataset.wdxSmartPreview='true';sh.insertBefore(bar,stage);
+  const guard=()=>alive()&&me.smartPreview?.bar===bar;
+  // No write controls or garment editing while an uncommitted model is displayed.
+  const inert=[...sh.children].filter(x=>x!==stage&&x!==bar&&x.tagName!=='DIALOG').map(x=>[x,x.inert]);
+  for(const [x] of inert)x.inert=true;
+  if(oldQuick)setQuick(ctx,false,false); me.ui.full=true; applyUi(ctx);
+  const reInert=()=>{for(const [x] of inert)x.inert=true;};reInert();
+  let before=false,busy=true,leaving=false;
+  const targetPieces=fit.target.kits.map(([id,state])=>({id,state,hidden:false}));
+  const draw=async()=>{
+    const showing=before?ctx.store.outfit(who).pieces:targetPieces;
+    await ctx.viewer.dress(showing);
+    if(!guard())return;
+    const actual=new Set((ctx.viewer.stats?.().pieces||[]).filter(x=>!x.hidden).map(x=>x.id));
+    const missing=showing.filter(x=>!x.hidden&&!actual.has(x.id)).length;
+    status.textContent=!ctx.viewer.three?.()?t('3D assets unavailable. The outfit list is still valid.','المجسم غير متاح الآن؛ قائمة القطع لا تزال متاحة.')
+      :missing?t(`Some pieces have no loaded 3D model (${missing}).`,`بعض القطع لا يتوفر مجسمها (${missing}).`)
+      :before?t('Before · original draft, not changed','قبل · اللبسة السابقة دون تعديل'):t('After · not applied or saved','بعد · لم يُركّب أو يُحفظ');
+    if(!fit.canWear)status.textContent+=' '+t('Confirm experimental warning in Studio before wearing.','أكد التنبيه التجريبي في الاستوديو قبل اللبس.');
+  };
+  async function leave(use, again=true){
+    if(!guard()||leaving||(use&&busy))return;
+    leaving=true;busy=true;compare.disabled=wear.disabled=true;
+    try{if(use)await accept();}
+    catch(err){ctx.host.toast?.(String(err.message||err),'error');leaving=false;busy=false;compare.disabled=false;wear.disabled=!fit.canWear;return;}
+    finally{if(guard()&&busy){/* cleanup below after successful transition */}}
+    if(!guard())return;
+    me.smartPreview=null;delete sh.dataset.wdxSmartPreview;bar.remove();
+    for(const [x,was] of inert)x.inert=was;
+    me.ui.full=oldFull;if(oldQuick)setQuick(ctx,true,false);applyUi(ctx);
+    if(!oldQuick) await ctx.viewer.dress(ctx.store.outfit(ctx.store.get().who).pieces);
+    if(!use&&again&&alive())reopen();
+  }
+  bar.querySelector('[data-smart-back]').onclick=()=>leave(false);
+  compare.onclick=async()=>{if(busy||!guard())return;busy=true;compare.disabled=wear.disabled=true;before=!before;compare.setAttribute('aria-pressed',String(before));try{await draw();}catch{status.textContent=t('Preview unavailable','المعاينة غير متاحة');}finally{busy=false;compare.disabled=false;wear.disabled=!fit.canWear;}};
+  wear.onclick=()=>{if(fit.canWear)leave(true,false);};
+  try{
+    if(ctx.store.get().who!==who)await setWho(ctx,who);
+    else await ctx.viewer.setCharacter(who);
+    if(guard()&&!leaving){await draw();if(guard())ctx.viewer.camera('full');}
+  }catch(err){if(guard())status.textContent=t('Could not load 3D assets. You can return to Studio.','تعذر تحميل المجسم، يمكنك الرجوع للاستوديو.');}
+  finally{if(guard()&&!leaving){busy=false;compare.disabled=false;wear.disabled=!fit.canWear;}}
+}
+function openSmartOutfit(ctx, from) {
+  const me = current;
+  if (!me || !ctx.host.smartOutfit || me.smartPreview) return;
+  const file = ctx.host.file?.();
+  const alive = () => current === me && ctx.host.file?.() === file && !!file;
+  const before = who => ctx.store.outfit(who).pieces.map(p => ({id:p.id,state:p.state}));
+  const pinned = who => {
+    const ids = new Set(ctx.store.outfit(who).pieces.filter(p=>p.pinned).map(p=>p.id));
+    return ctx.builder.target(who).kits.filter(k=>ids.has(k[0]));
+  };
+  const reopen=()=>openSmartOutfit(ctx,from);
+  ctx.host.smartOutfit({
+    alive, before, pinned, who:()=>ctx.store.get().who,
+    preview:(who,fit,accept)=>smartPreview(ctx,who,fit,accept,reopen,alive),
+    wear: async (who,target,allowUntested,locks) => {
+      if(!alive()) throw Error('Wardrobe changed. Reopen Studio.');
+      if(!['lucia','jason'].includes(who)) throw Error('Invalid character');
+      const next=smartOutfitDraft(ctx.store.outfit(who),target,allowUntested,locks);
+      if(ctx.store.get().who!==who) await setWho(ctx,who);
+      if(!alive()) throw Error('Wardrobe changed. Reopen Studio.');
+      ctx.store.commit(next,{who,label:'Smart outfit'});
+      ctx.store.set({selected:null,hover:null});
+      const ar=ctx.host.lang?.()==='ar';
+      snack(ctx,ar?'تم تركيب الطقم للمعاينة • احفظه بزر Write':'Outfit worn for preview • use Write to save','ok');
+    }
+  },from);
+}
+
 // 1.60.0 (editpremade): the page's Change it in the Outfit editor on a saved outfit (a ready-made one such as SWAT too)
 // while the preview is on: host.takeEdit() hands that outfit over once ({who, slot, label, flag, allowUnwritten, kits}),
 // and it becomes the character's draft in that same outfit slot (one undo step), so Write to save puts the changes
@@ -938,6 +1034,7 @@ export async function mount(root, host = {}) {
   const me = current = {root, ctx, mods: {}, abort, offs: [], rove: new Map(), roveT: 0, ui: {drawer: false, full: ctx.prefs.get('full', true) !== false, check: {}, touched: false}};
   ctx.css('shell.css');
   const sh = shell(ctx);
+  const smartButton=q(ctx,'[data-wdx-smart]'); if(smartButton) smartButton.hidden=!host.smartOutfit || !!host.demo || !host.file?.();
   if (sh && typeof window !== 'undefined') sh.dataset.wdxLayout = layoutFor(window.innerWidth || 1280);
   const loaded = await Promise.all(MODULES.map(n => import(`./${n}.js${v}`)));
   if (current !== me) return {ctx, update() {}, unmount() {}};          // unmounted while loading
@@ -988,6 +1085,8 @@ export async function mount(root, host = {}) {
     if (st) { openPanel(ctx, st.dataset.wdxSideTab); return; }
     if (t.closest?.('button[data-wdx-quick]')) { setQuick(ctx, sh.dataset.wdxQuick !== 'true'); return; }   // (the shell carries data-wdx-quick too)
     if (t.closest?.('[data-wdx-classic]')) { host.close?.(); return; }
+    const smart = t.closest?.('[data-wdx-smart]');
+    if (smart) { openSmartOutfit(ctx, smart); return; }
     if (t.closest?.('[data-wdx-undo]')) { ctx.builder.undo(); return; }
     if (t.closest?.('[data-wdx-redo]')) { ctx.builder.redo(); return; }
     if (t.closest?.('[data-wdx-snack-undo]')) { ctx.builder.undo(); q(ctx, '[data-wdx-snack]').hidden = true; return; }
@@ -1032,6 +1131,7 @@ export async function mount(root, host = {}) {
   };
   // the editor's keys (CONTRACT.md "index.js"; SHORTCUTS): never while typing, never over a module's own handling
   const onKey = e => {
+    if(me.smartPreview){if(e.key==='Escape'){e.preventDefault();me.smartPreview.bar.querySelector('[data-smart-back]')?.click();}return;}
     const t = e.target, typing = t.closest?.('input, textarea, select, [contenteditable]:not([contenteditable="false"])');
     if (e.key === 'F6' && !e.ctrlKey && !e.metaKey && !e.altKey && !t.closest?.('dialog')) {   // the next or previous area
       const list = AREAS.map(a => a[0]).filter(a => a !== 'stage' || sh.dataset.wdxQuick !== 'true'), at = list.indexOf(areaOf(ctx, t));   // goArea opens a phone's sheet or the drawer

@@ -26,3 +26,9 @@ CI runs these engine tests, the original regression tests, the real web UI on mo
 
 ## Build 6 save fix
 The studio now awaits the original save transaction, checks the exact saved slot from disk, and offers export only after verified completion. A generated preview is not a saved outfit. The chosen saved slot is not automatically equipped in the game. The synthetic HTTP test checks both characters, multiple writes, export bytes, and restart recovery.
+
+## Build 7 — wardrobe integration
+- Icon-only Smart Outfit entry inside the new Wardrobe header. The older direct-save entry is retired.
+- Generate or refresh five outfits with ready-made themes, locked garments, colour and missing-piece warnings.
+- Temporary preview reuses the original interactive 3D stage. No save edits during a preview; compare with the current draft or return to Studio. Missing 3D assets are reported rather than implied to be rendered.
+- Wear explicitly commits to the Wardrobe store as one undoable edit. The original Write sheet chooses a slot, stages the draft, then the main Save edits action writes. Full save backup and verification remain in the engine. No user save is modified in tests.
