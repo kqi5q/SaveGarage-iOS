@@ -40,10 +40,13 @@ final class FilesSaveUITests: XCTestCase {
         let web = app.webViews.firstMatch
         // Preview 5 must restore the edited baseline before the explicit
         // Files re-import. This is the visible overview, not a stale DOM.
-        let resumed = web.descendants(matching: .any).matching(NSPredicate(
-            format: "label CONTAINS %@ AND label CONTAINS %@", "Cash", "$750"
-        )).firstMatch
-        XCTAssertTrue(resumed.waitForExistence(timeout: 230), "Edited save was not restored on restart")
+        let resumedName = web.staticTexts["SARC0005"].firstMatch
+        XCTAssertTrue(resumedName.waitForExistence(timeout: 230), "Edited save was not restored on restart")
+        // iOS exposes Cash and its sibling dollar value as separate StaticText elements
+        // (Build 7's report contained both). Do not expect a combined label.
+        let resumedCash = web.staticTexts.matching(NSPredicate(format:"label CONTAINS[c] %@", "Cash")).firstMatch
+        let resumedValue = web.staticTexts.matching(NSPredicate(format:"label == %@", "$750")).firstMatch
+        XCTAssertTrue(resumedCash.exists && resumedValue.exists, "Restored cash does not match edited value")
         let close = web.buttons["Close the file"].firstMatch
         let fold = web.descendants(matching: .any).matching(NSPredicate(
             format: "label CONTAINS[c] %@ OR label CONTAINS[c] %@", "A save file on this computer", "Send, export or close"

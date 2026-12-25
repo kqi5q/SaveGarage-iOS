@@ -32,3 +32,8 @@ The studio now awaits the original save transaction, checks the exact saved slot
 - Generate or refresh five outfits with ready-made themes, locked garments, colour and missing-piece warnings.
 - Temporary preview reuses the original interactive 3D stage. No save edits during a preview; compare with the current draft or return to Studio. Missing 3D assets are reported rather than implied to be rendered.
 - Wear explicitly commits to the Wardrobe store as one undoable edit. The original Write sheet chooses a slot, stages the draft, then the main Save edits action writes. Full save backup and verification remain in the engine. No user save is modified in tests.
+
+## Build 8 — recover from interrupted local generation
+- Studio's read-only generate/inspect/search now use idempotent request IDs, a short start request, and polling. If the initial response is lost, the client recovers the same result without starting duplicate work. Save / Write is not retried.
+- Tested a deliberately lost HTTP request response and status response through the bundled browser. The local engine generated five suggestions per character against the user's supplied save in read-only testing; that save is not included in the repo or IPA.
+- The native WKWebView smoke test now generates actual outfits from an enhanced synthetic fixture before running the existing save/export test. The native restore check matches the separately exposed Cash label and exact $750 value.

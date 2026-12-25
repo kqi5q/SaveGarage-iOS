@@ -123,6 +123,20 @@ window.__sgSmokeChecks = JSON.stringify((() => {
                         const moneyTab = q('#main [data-act="tab"][data-tab="money"]');
                         if (!visible(moneyTab)) return;
                         result.imported = true;
+                        // Exercise the real embedded HTTP engine with the same WebKit
+                        // transport the studio uses on the user's iPhone.
+                        if (!result.smartStarted) {
+                            result.smartStarted = true;
+                            (async()=>{
+                                try {
+                                    const state = await (await fetch('/api/state',{cache:'no-store'})).json();
+                                    const req={file:state.slots[0].file,selectionId:state.selectionId,who:'lucia',prompt:'Black cyberpunk outfit with futuristic mask and glasses',level:'Extreme',density:100};
+                                    const r=await window.SGSmartOutfit.transport('/api/smart-outfit/generate',req);
+                                    result.smartGenerated=Array.isArray(r.variants)&&r.variants.length===5&&r.variants.every(x=>x.verifiedRoundTrip);
+                                }catch(e){result.smartGenerated=false;result.smartError=String(e.code||e.message||'error').slice(0,120);}
+                            })();
+                        }
+                        if(result.smartGenerated!==true)return;
                         result.openedMoneyTab = true;
                         moneyTab.click();
                     }

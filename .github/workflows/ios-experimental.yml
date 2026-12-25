@@ -179,7 +179,7 @@ jobs:
           exceptions = ats.setdefault("NSExceptionDomains", {})
           exceptions.setdefault("127.0.0.1", {})["NSExceptionAllowsInsecureHTTPLoads"] = True
           info["CFBundleDisplayName"] = "Garage Preview 5"
-          info["CFBundleVersion"] = "7"
+          info["CFBundleVersion"] = "8"
           info["NSLocalNetworkUsageDescription"] = "Connect to your own PlayStation on your local network."
           p.write_bytes(plistlib.dumps(info))
           assert plistlib.loads(p.read_bytes())["NSAppTransportSecurity"]["NSAllowsLocalNetworking"]
@@ -187,12 +187,12 @@ jobs:
           PY
           mkdir -p Payload
           ditto "$APP" "Payload/$(basename "$APP")"
-          ditto -c -k --keepParent Payload GarageMobile-preview5-build7-wardrobe.ipa
-          unzip -t GarageMobile-preview5-build7-wardrobe.ipa
+          ditto -c -k --keepParent Payload GarageMobile-preview5-build8-reconnect.ipa
+          unzip -t GarageMobile-preview5-build8-reconnect.ipa
       - uses: actions/upload-artifact@v4
         with:
-          name: GarageMobile-preview5-build7-wardrobe-unsigned
-          path: ios_port/GarageMobile-preview5-build7-wardrobe.ipa
+          name: GarageMobile-preview5-build8-reconnect-unsigned
+          path: ios_port/GarageMobile-preview5-build8-reconnect.ipa
           if-no-files-found: error
       - name: Build and launch on iOS Simulator
         id: simulator

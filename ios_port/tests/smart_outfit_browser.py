@@ -30,8 +30,22 @@ def run():
                 for w,h,lang in [(320,568,'en'),(393,760,'ar'),(852,355,'en')]:
                     pg=browser.new_page(viewport={'width':w,'height':h},is_mobile=True,has_touch=True,device_scale_factor=1)
                     errors=[];pg.on('pageerror',lambda f:errors.append(str(f)))
-                    pg.on('response',lambda r: print('Studio HTTP',r.status,r.url.rsplit('/',1)[-1],flush=True) if '/api/smart-outfit/' in r.url else None)
-                    pg.route('**/*',lambda r:r.continue_() if r.request.url.startswith((base,'blob:','data:')) else r.abort())
+                    pg.on('response',lambda r: print('Studio HTTP',r.status,r.url.split('?',1)[0].rsplit('/',1)[-1],flush=True) if '/api/smart-outfit/' in r.url else None)
+                    drops={'start':False,'status':False}
+                    def route(req):
+                        u=req.request.url
+                        if not u.startswith((base,'blob:','data:')):return req.abort()
+                        if w==320 and '/api/smart-outfit/start' in u and not drops['start']:
+                            # Real engine accepts work, but WebKit loses its response.
+                            response=req.fetch(timeout=30000)
+                            assert response.ok
+                            drops['start']=True
+                            return req.abort('failed')
+                        if w==320 and '/api/smart-outfit/status' in u and not drops['status']:
+                            drops['status']=True
+                            return req.abort('failed')
+                        return req.continue_()
+                    pg.route('**/*',route)
                     pg.goto(base+'/?sg_token='+token,wait_until='domcontentloaded')
                     if lang=='ar':pg.locator('#lang').select_option('ar')
                     pg.locator('[data-act="tab"][data-tab="wardrobe"]:visible').first.click(timeout=30000)
@@ -59,6 +73,7 @@ def run():
                         pg.screenshot(path=str(ROOT/f'smart-outfit-{w}x{h}-failure.png'))
                         raise
                     assert pg.locator('[data-sos="variant"]').count()==5
+                    if w==320:assert all(drops.values()),drops
                     # User-requested lock/refresh and explicit alternate selection.
                     from playwright.sync_api import expect
                     lock=pg.locator('[data-sos="lock"]').first

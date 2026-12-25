@@ -138,7 +138,7 @@ class GarageMobile(toga.App):
                 timeout = 10
                 smoke_routes = frozenset((
                     "/api/offline-backups", "/api/local-library", "/api/platform/inspect",
-                    "/api/platform/open", "/api/local-file", "/api/patch",
+                    "/api/platform/open", "/api/local-file", "/api/patch", "/api/smart-outfit/start", "/api/smart-outfit/status",
                 ))
                 smoke_enabled = (Path(__file__).parent / "simulator_ui.js").is_file()
 
@@ -410,7 +410,7 @@ class GarageMobile(toga.App):
                 if result.get("exported") is not None:
                     break
             print("SAVEGARAGE_FIXTURE_RESULT: " + json.dumps(result, sort_keys=True), flush=True)
-            if all(result.get(key) is True for key in ("imported", "editEntered", "editSaved", "exportStarted", "exported")):
+            if all(result.get(key) is True for key in ("imported", "smartGenerated", "editEntered", "editSaved", "exportStarted", "exported")):
                 print("SAVEGARAGE_FIXTURE_ROUNDTRIP_OK", flush=True)
                 await self.simulator_checkpoint("files-export")
         except Exception as exc:

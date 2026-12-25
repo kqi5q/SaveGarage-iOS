@@ -30,7 +30,23 @@ def run():
             selected={}
             for who in ('jason','lucia'):
                 req={'file':file,'selectionId':sel,'who':who}
-                got=api('/api/smart-outfit/generate',{**req,'prompt':'black tactical armour helmet mask','level':'Extreme','density':100})
+                rid=secrets.token_hex(16)
+                request={**req,'action':'generate','requestId':rid,'prompt':'black tactical armour helmet mask','level':'Extreme','density':100}
+                first=api('/api/smart-outfit/start',request)
+                assert first['status']=='pending',first
+                second=api('/api/smart-outfit/start',request)
+                assert second['status'] in ('pending','done'),second
+                stale=api('/api/smart-outfit/status?selectionId=wrong&requestId='+rid)
+                assert stale.get('error')=='selection_changed',stale
+                for _ in range(400):
+                    response=api('/api/smart-outfit/status?selectionId='+sel+'&requestId='+rid)
+                    if response['status']=='done':break
+                    time.sleep(.1)
+                assert response['status']=='done',response
+                got=response['result']
+                assert api('/api/smart-outfit/start',request)==response
+                changed=api('/api/smart-outfit/start',{**request,'prompt':'different theme'})
+                assert changed.get('error')=='bad_request',changed
                 assert len(got['variants'])==5,got
                 v=got['variants'][0]; slot=got['slot']; target=v['target']; req={**req,'slot':slot,'target':target}
                 stale=api('/api/smart-outfit/verify',{**req,'selectionId':'wrong'})

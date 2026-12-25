@@ -10,6 +10,55 @@
   const exportOf = (who, v, title) => ({format:'save-garage-smart-outfit', version:1, character:who, title:String(title||'Outfit').slice(0,100), target:v.target, allowUntested:!!v.allowUntested});
   const valid = x => x && x.format === 'save-garage-smart-outfit' && x.version === 1 && ['jason','lucia'].includes(x.character) && isTarget(x.target) && typeof x.allowUntested === 'boolean';
   const colors = {black:[24,25,28],white:[235,232,225],gray:[127,130,133],green:[62,95,55],blue:[39,78,144],red:[175,40,41],brown:[100,65,40],beige:[205,184,148],pink:[220,130,174],purple:[105,65,141],yellow:[228,194,43],orange:[222,114,40]};
+  // Only read-only Smart Outfit operations use this transport. Short requests,
+  // idempotent start IDs, and polling recover after WKWebView drops a connection.
+  // Save / Write is NEVER retried here.
+  async function transport(path, body, alive = () => true, options = {}) {
+    const action = String(path).split('/').pop();
+    if (!['generate','inspect','search'].includes(action)) throw Error('Unsupported Studio operation');
+    const fetcher=options.fetcher || window.fetch.bind(window);
+    const wait=options.wait || (ms=>new Promise(resolve=>setTimeout(resolve,ms)));
+    const requestId=Array.from(crypto.getRandomValues(new Uint8Array(16)),x=>x.toString(16).padStart(2,'0')).join('');
+    const input={...body,action,requestId};
+    const deadline=Date.now()+(options.timeout||120000);
+    const assertAlive=()=>{if(!alive())throw Object.assign(Error('Save selection changed. Reopen Studio.'),{code:'selection_changed'});};
+    async function json(path,init={}) {
+      assertAlive();
+      let r;
+      try {
+        r=await fetcher(path,{...init,cache:'no-store',signal:AbortSignal.timeout(9000)});
+      } catch(e){throw Object.assign(Error('The local engine connection was interrupted.'),{code:'studio_transport',transient:true});}
+      let data;
+      try{data=await r.json();}catch{throw Object.assign(Error('The local engine response was incomplete.'),{code:'studio_transport',transient:true});}
+      if(!r.ok)throw Object.assign(Error(data.error||'Studio request failed'),{code:data.error,detail:data.detail,transient:r.status>=500});
+      assertAlive();
+      return data;
+    }
+    const statusPath='/api/smart-outfit/status?selectionId='+encodeURIComponent(body.selectionId)+'&requestId='+requestId;
+    let needsStart=true, failures=0;
+    while(Date.now()<deadline) {
+      assertAlive();
+      try{
+        const result=needsStart
+          ?await json('/api/smart-outfit/start',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(input)})
+          :await json(statusPath);
+        failures=0;
+        if(result.status==='done')return result.result;
+        if(result.status==='pending')needsStart=false;
+        else if(result.status==='missing'||result.status==='busy')needsStart=true;
+        else throw Object.assign(Error('Unexpected Studio response'),{code:'studio_transport',transient:true});
+      }catch(err){
+        if(!err.transient)throw err;
+        failures++;
+        // The POST might have arrived before its response was lost. Look up
+        // the same ID before attempting another idempotent start.
+        needsStart=false;
+        if(failures>=8)throw Object.assign(Error('The local outfit engine did not respond. Close and reopen Studio, then retry.'),{code:'studio_transport'});
+      }
+      await wait(Math.min(1600,500+failures*150));
+    }
+    throw Object.assign(Error('The local outfit engine is taking too long. Retry from Studio.'),{code:'studio_timeout'});
+  }
   let active, cached = null;
   const THEMES = [
     ['Bank heist','سرقة بنك','Black bank heist outfit tactical vest black mask gloves goggles black cargo pants combat boots'],
@@ -51,6 +100,11 @@
     if(!Array.isArray(st.favorites)) st.favorites=[];
     if(!Array.isArray(st.backups)) st.backups=[];
     const dlg=document.createElement('dialog'); dlg.className='sos-dialog'; dlg.dir=ar?'rtl':'ltr'; dlg.setAttribute('aria-label','Smart Outfit Studio');
+    const errorMessage=err=>{
+      if(err?.code==='studio_transport')return t('Local engine connection interrupted. Retry generation; your outfit has not changed.','انقطع الاتصال بالمحرك المحلي. أعد محاولة التوليد؛ لبستك لم تتغير.');
+      if(err?.code==='studio_timeout')return t('The local engine took too long. Retry generation.','استغرق المحرك المحلي وقتًا طويلًا. أعد محاولة التوليد.');
+      return String(err?.message||err)+(err?.detail?' · '+String(err.detail):'');
+    };
     const fatal=msg=>{st.err=String(msg||'Error');st.busy=false;st.expand=false;draw();};
     const saveContext=host.context();
     const contextOK=()=>host.context()===saveContext;
@@ -79,7 +133,7 @@
         ${st.photo?`<div class="sos-reference"><img src="${e(st.photo)}" alt="Reference photo"><label>${t('Palette','اللون')}<select data-sos-field="imageColor">${Object.keys(colors).map(c=>`<option ${c===st.imageColor?'selected':''}>${c}</option>`).join('')}</select></label>${btn('removePhoto',t('Remove','إزالة'))}</div>`:''}</details>
         <p class="sos-note">${t('Preview only. Choose the actual outfit slot later with Write in the wardrobe.','المعاينة فقط. اختر خانة الحفظ لاحقًا من زر Write داخل محرر الملابس.')}</p>
         ${caution(v)?`<label class="sos-check"><input type="checkbox" data-sos-field="ack" ${st.ack?'checked':''}> ${t('I understand colours and experimental pieces may differ in game','أفهم أن الألوان والقطع التجريبية قد تختلف داخل اللعبة')}</label>`:''}
-        <div class="sos-actions">${btn('generate',st.busy?t('Checking…','يتحقق…'):(v?t('Refresh 5 outfits','أعد تنسيق ٥ أطقم'):t('Generate 5 outfits','ولّد ٥ أطقم')),`class="sos-primary" ${st.busy||!st.slot?'disabled':''}`)}${btn('undo',t('Undo','تراجع'),st.history.length&&!st.busy?'':'disabled')}</div>
+        <div class="sos-actions">${btn('generate',st.busy?t('Generating locally…','جاري التوليد محليًا…'):(st.err?t('Retry generation','أعد محاولة التوليد'):(v?t('Refresh 5 outfits','أعد تنسيق ٥ أطقم'):t('Generate 5 outfits','ولّد ٥ أطقم'))),`class="sos-primary" ${st.busy||!st.slot?'disabled':''}`)}${btn('undo',t('Undo','تراجع'),st.history.length&&!st.busy?'':'disabled')}</div>
         <div class="sos-actions">${btn('favorites',t('Favorites','المفضلة'))}${btn('backups',t('Backups','النسخ الاحتياطية'))}<label class="sos-import">${t('Import outfit','استيراد طقم')}<input type="file" accept=".json,application/json" data-sos-file="outfit"></label></div>
         ${st.showFav?`<div class="sos-fav"><h4>${t('Saved looks','أطقم محفوظة')}</h4>${st.favorites.map((x,i)=>valid(x)&&x.character===st.who?`<div>${btn('loadFav',x.title,`data-i="${i}"`)}${btn('delFav','×',`data-i="${i}" aria-label="Remove favorite"`)}</div>`:'').join('')||e(t('No saved looks here yet.','لا توجد أطقم محفوظة لهذه الشخصية.'))}</div>`:''}
         ${st.showBackups?`<div class="sos-fav"><h4>${t('Previous outfit records','سجلات الأطقم السابقة')}</h4><p class="sos-note">${t('Recover a previous outfit into an available slot. Original full saves are managed in Save Garage history.','استرجع طقمًا سابقًا إلى خانة متاحة. التخزينات الأصلية الكاملة في سجل Save Garage.')}</p>${st.backups.map((x,i)=>valid(x)&&x.character===st.who?btn('loadBackup',x.title,`data-i="${i}"`):'').join('')||e(t('No prior outfit backups.','لا توجد نسخ أطقم سابقة.'))}</div>`:''}
@@ -109,7 +163,7 @@
     }
     async function request(path,body) {
       const r=await host.api(path,{...body,who:st.who,slot:st.slot});
-      if(!contextOK() || !dlg.isConnected) throw Error(t('Save selection changed. Reopen studio.','تغيرت التخزينة. أعد فتح الاستوديو.'));
+      if(!contextOK() || !dlg.isConnected || !dlg.open) throw Error(t('Save selection changed. Reopen studio.','تغيرت التخزينة. أعد فتح الاستوديو.'));
       if(r?.refused) throw Error([r.refused,r.detail].filter(Boolean).join(': '));
       return r;
     }
@@ -123,7 +177,7 @@
         if(replacing && prev) next=next.filter(v=>!v.target.kits.some(k=>k[0]===replacing));
         if(!next.length) throw Error(t('No safe alternative found. Existing pieces were kept.','لم نجد بديلًا متوافقًا؛ لم تتغير القطع.')+' '+(r.failures||[]).map(x=>x.reason).join(', '));
         snapshot();st.variants=next;st.selected=0;st.share='';st.q='';st.ack=false;
-      }catch(err){st.err=String(err.message||err);}
+      }catch(err){st.err=errorMessage(err);}
       finally{st.busy=false;draw();}
     }
     async function load(obj) {
@@ -133,7 +187,7 @@
       if(!st.slot)return fatal(t('No compatible slot.','لا توجد خانة متوافقة.'));
       st.err='';st.busy=true;draw();
       try {const v=await request('/api/smart-outfit/inspect',{target:obj.target,allowUntested:obj.allowUntested});snapshot();st.variants=[v];st.selected=0;st.locks.clear();st.q='';st.share='';st.ack=false;}
-      catch(err){st.err=String(err.message||err);}finally{st.busy=false;draw();}
+      catch(err){st.err=errorMessage(err);}finally{st.busy=false;draw();}
     }
     async function apply(previewOnly=false) {
       const v=current();if(!v||st.busy||!contextOK())return;
@@ -151,20 +205,21 @@
           await host.preview(st.who,st.slot,preview);
           return;
         }
+        st.committing=true;
         await host.stage(st.who,st.slot,got.target,!!got.allowUntested,true,[...st.locks]);
         dlg.close();
-      }catch(err){if(dlg.isConnected)fatal(err.message||err);else host.notify?.(String(err.message||err));}
+      }catch(err){if(dlg.isConnected&&dlg.open)fatal(errorMessage(err));else if(st.committing)host.notify?.(errorMessage(err));}finally{st.committing=false;}
     }
     dlg.addEventListener('click',async ev=>{
       const b=ev.target.closest('[data-sos]');if(!b)return;const a=b.dataset.sos,id=b.dataset.id,i=Number(b.dataset.i),v=current();
-      if(a==='close'){if(!st.busy)dlg.close();return;}
+      if(a==='close'){if(!st.committing)dlg.close();return;}
       if(a==='saveExport'&&st.saved?.local){dlg.close();await host.exportSaved();return;}
       if(st.busy||st.saved)return;
       if(a==='generate')return generate();
       if(a==='catalogSearch'){
         st.busy=true;st.err='';st.catalogOpen=true;draw();
         try{const r=await request('/api/smart-outfit/search',{query:st.catalogQuery,rareOnly:st.catalogRare,level:st.level});st.catalogResults=r.pieces||[];}
-        catch(err){st.err=String(err.message||err);}finally{st.busy=false;draw();}return;
+        catch(err){st.err=errorMessage(err);}finally{st.busy=false;draw();}return;
       }
       if(a==='catalogAdd'){
         const piece=st.catalogResults.find(x=>x.id===id);
@@ -174,7 +229,7 @@
         if(piece.warnings?.includes('unwritten_garment'))target.allowUnwritten=true;
         st.busy=true;st.err='';draw();
         try{const next=await request('/api/smart-outfit/inspect',{target,allowUntested:st.level==='Extreme'||!!v?.allowUntested});snapshot();st.variants=[next];st.selected=0;st.ack=false;}
-        catch(err){st.err=String(err.message||err)+' · '+t('No piece removed; replace manually or select a different layer.','لم نحذف أي قطعة؛ بدّل القطعة يدويًا أو اختر طبقة أخرى.');}finally{st.busy=false;draw();}return;
+        catch(err){st.err=errorMessage(err)+' · '+t('No piece removed; replace manually or select a different layer.','لم نحذف أي قطعة؛ بدّل القطعة يدويًا أو اختر طبقة أخرى.');}finally{st.busy=false;draw();}return;
       }
       if(a==='apply'||a==='preview')return apply(a==='preview');
       if(a==='preset'){st.prompt=b.dataset.value;return generate();}
@@ -185,7 +240,7 @@
       if(a==='remove'&&v){
         if(st.locks.has(id))return fatal(t('Unlock the piece first.','فك تثبيت القطعة أولًا.'));
         const target={...v.target,kits:v.target.kits.filter(k=>k[0]!==id)};
-        st.busy=true;draw();try{const next=await request('/api/smart-outfit/inspect',{target,allowUntested:v.allowUntested});snapshot();st.variants=st.variants.map((x,j)=>j===st.selected?next:x);}catch(err){st.err=String(err.message||err);}finally{st.busy=false;draw();}return;
+        st.busy=true;draw();try{const next=await request('/api/smart-outfit/inspect',{target,allowUntested:v.allowUntested});snapshot();st.variants=st.variants.map((x,j)=>j===st.selected?next:x);}catch(err){st.err=errorMessage(err);}finally{st.busy=false;draw();}return;
       }
       if(a==='expand')st.expand=!st.expand;
       if(a==='compare')st.compare=!st.compare;
@@ -215,16 +270,16 @@
       if(k==='catalogRare')st.catalogRare=ev.target.checked;
       if(k==='imageColor')st.imageColor=ev.target.value;
       if(f==='outfit'){try{const file=ev.target.files[0];if(!file||file.size>100000)throw Error('File too large');return load(JSON.parse(await file.text()));}catch(err){return fatal(err.message||err);}}
-      if(f==='image'){try{const got=await palette(ev.target.files[0]);if(st.photo)URL.revokeObjectURL(st.photo);st.photo=got.url;st.imageColor=got.color;}catch(err){st.err=String(err.message||err);}}
+      if(f==='image'){try{const got=await palette(ev.target.files[0]);if(st.photo)URL.revokeObjectURL(st.photo);st.photo=got.url;st.imageColor=got.color;}catch(err){st.err=errorMessage(err);}}
       draw();
     });
     dlg.addEventListener('toggle',ev=>{if(ev.target.matches?.('[data-sos-catalog]'))st.catalogOpen=ev.target.open;},true);
-    dlg.addEventListener('cancel',ev=>{if(st.busy)ev.preventDefault();});
+    dlg.addEventListener('cancel',ev=>{if(st.committing)ev.preventDefault();});
     dlg.addEventListener('close',()=>{if(contextOK())remember();if(st.photo)URL.revokeObjectURL(st.photo);active=null;dlg.remove();from?.isConnected&&from.focus({preventScroll:true});});
     active=dlg;document.body.append(dlg);dlg.showModal();draw();
     st.busy=true;draw();
     try{await host.load();if(!remembered)initialPins();ensureSlot();if(!contextOK())throw Error('Save selection changed');if(!st.slot)st.err=t('No writable outfit slot for this character.','لا توجد خانة طقم قابلة للتعديل.');}
-    catch(err){st.err=String(err.message||err);}finally{st.busy=false;draw();}
+    catch(err){st.err=errorMessage(err);}finally{st.busy=false;draw();}
   }
-  window.SGSmartOutfit={open, valid, exportOf};
+  window.SGSmartOutfit={open, valid, exportOf, transport};
 })();
